@@ -351,7 +351,7 @@ def results(items: list[dict], references: dict, use_sat: bool = True, workers: 
     """
     One row per description: the dataset's formula (with stl_flag: unsatisfiable or valid for stlsat, see sat.py;
     stl_error: why stlgen can't read it, for a not checkable one), and per model its formula and the comparator's
-    verdict, with stlsat's outcome (sat, sat_mapping, sat_reason; None without use_sat, or for no answer or one
+    verdict, with stlsat's outcome (sat, sat_mapping, sat_values, sat_reason; None without use_sat, or for no answer or one
     stlgen can't read). A not checkable description has level not_checkable for both models, answered or not.
     """
     stored = read_answers()
@@ -395,7 +395,7 @@ def results(items: list[dict], references: dict, use_sat: bool = True, workers: 
         for v in row["models"].values():
             v.pop("tree", None)
             if not use_sat and v.get("level") is not None:
-                v |= {"sat": None, "sat_mapping": {}, "sat_reason": None}
+                v |= {"sat": None, "sat_mapping": {}, "sat_values": {}, "sat_reason": None}
     return out
 
 
@@ -408,7 +408,7 @@ def add_sat(rows: list[dict], references: dict, workers: int = 8) -> None:
     tasks = []
     for row in rows:
         for v in row["models"].values():
-            v |= {"sat": None, "sat_mapping": {}, "sat_reason": None}
+            v |= {"sat": None, "sat_mapping": {}, "sat_values": {}, "sat_reason": None}
             if v.get("level") in ("equivalent", "renamed"):
                 v |= {"sat": "equivalent", "sat_mapping": dict(v["mapping"])}
             elif v.get("level") in SAT_LEVELS:
@@ -492,14 +492,17 @@ def details(verdict: dict) -> str:
 
 
 def sat_details(verdict: dict) -> str:
-    """stlsat's outcome in a few words: the outcome, the renaming it used, or why it couldn't check."""
+    """stlsat's outcome in a few words: the outcome, the renaming and the values (of inf and of the parameters) it
+    used, or why it couldn't check."""
     outcome = verdict.get("sat")
     if outcome is None or verdict.get("level") in ("equivalent", "renamed"):
         return outcome or ""
     if outcome == "sat_skipped":
         return f"sat_skipped: {verdict['sat_reason']}"
-    mapping = verdict.get("sat_mapping") or {}
-    return outcome + (" (" + ", ".join(f"{a} -> {b}" for a, b in mapping.items()) + ")" if mapping else "")
+    mapping, values = verdict.get("sat_mapping") or {}, verdict.get("sat_values") or {}
+    parts = [", ".join(f"{a} -> {b}" for a, b in mapping.items()), ", ".join(f"{k} = {v}" for k, v in values.items())]
+    parts = [x for x in parts if x]
+    return outcome + (" (" + "; ".join(parts) + ")" if parts else "")
 
 
 def share(n: int, total: int) -> str:
@@ -644,9 +647,11 @@ def write_report(rows: list[dict], path: Path, split: dict[str, tuple[list[dict]
         lines += ["On the descriptions the syntactic check didn't match. stlsat says whether the answer means the same "
                   "as the dataset's formula (discrete time, inclusive until): equivalent (a match), stronger (the "
                   "answer asks more: it implies the dataset's formula, not the converse), weaker (the converse), "
-                  "incomparable (neither implies the other), unknown (past its time). It can't take formulas with "
-                  "an infinite or a named interval end, or arithmetic beyond affine, nor the answers with other "
-                  "numbers of atoms or signals than the dataset's formula: when neither answer can be checked, "
+                  "incomparable (neither implies the other), unknown (past its time). inf and the named interval ends "
+                  "get values, the same in both formulas (a parameter above every number of the two, inf the "
+                  f"highest bound plus {sat.INF_MARGIN}): the outcome holds for those. It can't take arithmetic "
+                  "beyond affine, nor the answers with other numbers of atoms, signals or parameters than the "
+                  "dataset's formula: when neither answer can be checked, "
                   "the description isn't (why below, per answer: a description may have two reasons).", ""]
         reasons = sorted({w for g in groups for r in unchecked[g] for w in why_sat_unchecked(r)},
                          key=lambda w: -sum(w in why_sat_unchecked(r) for g in groups for r in unchecked[g]))

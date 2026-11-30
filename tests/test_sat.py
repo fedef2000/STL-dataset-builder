@@ -57,9 +57,9 @@ def test_renamings_likeliest_first():
 
 
 @pytest.mark.parametrize("reference, candidate, reason", [
-    ("G[0,inf] p", "G[0,inf] p", "an infinite interval end"),
-    ("G[0,T] p", "G[0,5] p", "a named interval end"),
-    ("G[0,5] p", "G[0,T] p", "a named interval end"),
+    ("G[0,T] p", "G[0,5] p", "a different number of parameters"),
+    ("G[0,5] p", "G[0,T] p", "a different number of parameters"),
+    ("G[T,2] p && F[0,1] q", "G[T,2] p && F[0,1] q", "no values for the parameters"),   # T < 2, and 0 and 1 are taken
     ("x * y > 1", "x > 1", "arithmetic beyond affine"),
     ("p && q", "a", "a different number of atoms"),
     ("(x1 > 1) && (x2 > 2) && (x3 > 3) && (x4 > 4) && (x5 > 5)",
@@ -68,6 +68,36 @@ def test_renamings_likeliest_first():
 def test_sat_skipped(reference, candidate, reason):
     result = check(reference, candidate)
     assert result["sat"] == "sat_skipped" and result["sat_reason"].startswith(reason)
+
+
+@pytest.mark.parametrize("reference, candidate, outcome", [
+    ("G[0,inf] p", "G[0,inf] p", "equivalent"),
+    ("F[0,inf] p", "F[0,100] p", "stronger"),                            # inf is past the highest bound
+    ("G[0,inf] (p -> F[0,5] q)", "G[0,inf] (p -> F[0,3] q)", "stronger"),
+    ("G[0,T] p", "G[0,T_max] p", "equivalent"),
+    ("G[t_1,t_2] p", "G[t_1,t_2] p && G[t_1,t_2] p", "equivalent"),
+    ("G[0,T] p && F[0,10] q", "G[0,T] p && F[0,T] q", "weaker"),   # T = 11, never 10: not equivalent
+])
+def test_infinite_and_named_ends(reference, candidate, outcome):
+    assert check(reference, candidate)["sat"] == outcome
+
+
+def test_values_shown_with_the_reference_names():
+    result = check("G[0,T] p && F[0,inf] q", "G[0,T_max] p && F[0,inf] q")
+    assert result["sat"] == "equivalent" and result["sat_mapping"] == {"T_max": "T"}
+    assert result["sat_values"] == {"T": 1, "inf": 1 + sat.INF_MARGIN}
+
+
+def test_assign_values():
+    def values(formula):
+        tree, = trees(formula)
+        return sat.assign_values([(tree, lambda i: i[1])])
+    assert values("G[0,10] F[t_2,inf] (p U[t_1,t_2] q)") == {"t_1": 11, "t_2": 12, "inf": 12 + sat.INF_MARGIN}
+    assert values("G[T,5] p && F[0,4] q") == {"T": 3}                    # below 5, and 4 is taken
+    assert values("G[3,T] p") == {"T": 4}
+    assert values("G(0,T) p") == {"T": 2}                               # (0,1) would be empty
+    assert values("G(t_1,t_2) p") == {"t_1": 1, "t_2": 3}
+    assert values("G[0,5] p") == {}
 
 
 def test_reference_flag():
