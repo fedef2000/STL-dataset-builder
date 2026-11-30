@@ -19,8 +19,8 @@ Every run without --trial ends, when every checkable description has both answer
   the reason. Set 1 to set_1/pairs.jsonl, dropped.jsonl and pairs1.xlsx; the paraphrases (only those of a pair in
   the dataset) to set_1/augmented/pairs.jsonl and dropped.jsonl;
 - data/dataset/roundtrip/: results.jsonl (one row per description: the formulas of both models and the comparator's
-  verdicts), report.md (the split, matches per group and model, levels, near details, stlsat, paraphrases against
-  their originals) and roundtrip.xlsx (the descriptions to read, with three columns to fill by hand: decision (keep,
+  verdicts), report.md (step by step, per description: the start, the not checkable ones, the syntactic check, the
+  semantic one on what it didn't match, the dataset that comes out; then the details per model) and roundtrip.xlsx (the descriptions to read, with three columns to fill by hand: decision (keep,
   fix, drop), fixed formula, note; among them the sheet "set 1, not checkable", the pairs whose formula stlgen can't
   read, with why and the models' formulas; and every row);
 - data/dataset/analysis.md and patterns.csv (src/dataset/analysis.py).

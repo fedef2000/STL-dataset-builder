@@ -3,6 +3,7 @@ data/raw
 data/processed/*
 !data/processed/eval_set.json
 !data/processed/eval_set.md
+data/dataset/roundtrip/notes.xlsx
 __pycache__
 .env
 NORMALIZER_BRIEF.md

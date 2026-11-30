@@ -535,106 +535,240 @@ def review_sheets(rows: list[dict]) -> dict[str, list[dict]]:
     }
 
 
-def write_report(rows: list[dict], path: Path, split_counts: dict[str, dict[str, int]]) -> None:
+GROUP_NAMES = {"set_1": "set 1", "paraphrase": "paraphrases"}
+# stlsat's outcomes from the closest to the farthest, the order sat.py already ranks renamings in: the best of a
+# description's two answers is the one counted
+SAT_RANK = tuple(o for o in sat.OUTCOMES if o != "sat_skipped")
+
+
+def syntactic_match(row: dict) -> bool:
+    """At least one answer written the same way as the dataset's formula (equivalent, renamed, near)."""
+    return any(v["level"] in MATCH for v in row["models"].values())
+
+
+def best_sat(row: dict, levels=SAT_LEVELS) -> str | None:
+    """The best stlsat outcome (SAT_RANK) among the description's answers at `levels` that stlsat really checked;
+    None when it checked none."""
+    found = [v["sat"] for v in row["models"].values() if v.get("level") in levels and v.get("sat") in SAT_RANK]
+    return min(found, key=SAT_RANK.index) if found else None
+
+
+def why_sat_unchecked(row: dict) -> set[str]:
+    """Why stlsat checked none of a description's answers: per answer, unreadable or stlsat's reason to skip it."""
+    reasons = set()
+    for v in row["models"].values():
+        if v.get("level") == "unparseable":
+            reasons.add("the answer can't be read (unparseable or empty)")
+        elif v.get("sat") == "sat_skipped":
+            reasons.add(v["sat_reason"].split(" (")[0])
+    return reasons
+
+
+def why_unreadable(row: dict) -> list[str]:
+    """The reasons (why_not_checkable) stlgen can't read a description's formula, one name for every 'X both a signal
+    and a bound'."""
+    return [re.sub(r"^\S+ both a signal and a bound$", "a name both a signal and a bound", w)
+            for w in (row["stl_error"] or "stlgen's own error").split("; ")]
+
+
+def write_report(rows: list[dict], path: Path, split: dict[str, tuple[list[dict], list[dict]]]) -> None:
+    """
+    The report, in the order of the round trip: the descriptions at the start, those that can't be checked at all,
+    the syntactic check (compare.py), the semantic one (stlsat) on what it didn't match, the dataset that comes out;
+    then the details per model. Counts are per description: of its two answers, the closer one counts.
+    `split`: per group, the pairs in the dataset and the dropped rows (split_dataset).
+    """
     labels = [short(label) for label in MODELS]
+    groups = [g for g in GROUPS if g in split]
+    names = [GROUP_NAMES[g] for g in groups]
+    by_id = {r["id"]: r for r in rows}
+    of = {g: [r for r in rows if r["group"] == g] for g in groups}
+    unreadable = {g: [r for r in of[g] if r["best"] == "not_checkable"] for g in groups}
+    checkable = {g: [r for r in of[g] if r["best"] != "not_checkable"] for g in groups}
+    to_sat = {g: [r for r in checkable[g] if not syntactic_match(r)] for g in groups}
+    sat_run = any(v.get("sat") is not None for r in rows for v in r["models"].values())
+
+    def step(header: str, items: list[tuple[str, dict]]) -> list[str]:
+        return table([header, *names], [[label, *(values[g] for g in groups)] for label, values in items])
+
     lines = ["# Round-trip check", "",
-             "Each description is given, alone, to a model, which writes the formula from it "
-             f"(prompt: `src/evaluation/roundtrip.py`, models: {', '.join(labels)}, one answer each). The comparator "
-             "(`src/evaluation/compare.py`) then says how close that formula is to the dataset's: equivalent (the same "
-             "formula), renamed (the same with other names), near (the same apart from < vs <=, an open vs a closed "
-             "interval end, or an outer G[0,inf]), same_pattern (the same structure, other bounds or conditions), "
-             "different, or unparseable. For the answers at near, same_pattern or different, stlsat (`src/evaluation/sat.py`) "
-             "then checks whether they mean the same: equivalent, stronger (the answer asks more), weaker, incomparable, "
-             "unknown (past its time) or sat_skipped (a formula stlsat can't take). A match is one of the first three levels, or equivalent for "
-             "stlsat. Groups: set 1 (every description of the papers, step 7) and the paraphrases of step 9. Not "
-             "checkable: formulas stlgen can't read (decimal or expression bounds, powers): the answers can't be compared, "
-             "they are shown for deciding by hand. "
-             "A description is in the dataset when at least one model matches it, or when it was kept or fixed by hand.",
-             "", "## Size", ""]
-    groups = [g for g in GROUPS if any(r["group"] == g for r in rows)]
-    checkable = {g: [r for r in rows if r["group"] == g and r["best"] != "not_checkable"] for g in groups}
-    lines += table(["Group", "Descriptions", "Checkable", "Not checkable"],
-                   [[g, sum(1 for r in rows if r["group"] == g), len(checkable[g]),
-                     sum(1 for r in rows if r["group"] == g) - len(checkable[g])] for g in groups])
-    lines += ["", "## The dataset", "",
-              "How the round trip splits the candidates (src/dataset/sets.py, split): in the dataset when a model wrote "
-              "the formula back or when kept or fixed by hand; out when dropped by hand, when neither model wrote it "
-              "back, when it can't be checked, or (a paraphrase) when its original is out.", ""]
-    kept = ("match", "kept or fixed by hand")
-    reasons = [k for k in sets.SHORT_REASONS.values() if any(k in c for c in split_counts.values())]
-    lines += table(["Group", "Candidates", "In the dataset", *kept, "Out", *reasons],
-                   [[g, sum(c.values()), sum(c[k] for k in kept), *(c[k] for k in kept),
-                     sum(c.get(k, 0) for k in reasons), *(c.get(k, 0) for k in reasons)]
-                    for g, c in split_counts.items()])
-    lines += ["", "## Matches", "",
-              "Share of the checkable descriptions whose formula each model matched, both matched, or neither did.", ""]
+             "How the round trip filters the candidates, step by step. Each description is given, alone, to two models "
+             f"({', '.join(labels)}, one answer each; prompt: `src/evaluation/roundtrip.py`), which write the formula "
+             "from it. Each answer is then compared with the dataset's formula, first by how it is written "
+             "(syntactic check, `src/evaluation/compare.py`), then, when that finds no match, by what it means "
+             "(semantic check, stlsat, `src/evaluation/sat.py`). A description is in the dataset when at least one "
+             "of its two answers matches at either check, or when it was kept or fixed by hand. "
+             "Counts are per description: of its two answers, the closer one counts. Groups: set 1 (every "
+             "description of the papers, step 7) and its paraphrases (step 9).", ""]
+
+    # 1. the start
+    candidates_of = {g: split[g][0] + split[g][1] for g in groups}
+    before = {g: len(candidates_of[g]) - len(of[g]) for g in groups}
+    lines += ["## 1. At the start", ""]
+    lines += step("", [("candidates (descriptions)", {g: len(candidates_of[g]) for g in groups}),
+                       ("their formulas", {g: len({r["formula_id"] for r in candidates_of[g]}) for g in groups}),
+                       ("dropped by hand before the check (not asked)", before),
+                       ("given to the models", {g: len(of[g]) for g in groups})])
+
+    # 2. not checkable
+    lines += ["", "## 2. Not checkable at all", "",
+              "stlgen can't read the dataset's formula, so there is no tree to compare an answer with: neither check "
+              "can be made, and the description is out unless kept or fixed by hand (sheet \"set 1, not checkable\" "
+              "of roundtrip.xlsx). Why (a description may have two reasons):", ""]
+    reasons = sorted({w for g in groups for r in unreadable[g] for w in why_unreadable(r)},
+                     key=lambda w: -sum(why_unreadable(r).count(w) for g in groups for r in unreadable[g]))
+    lines += step("", [("not checkable", {g: share(len(unreadable[g]), len(of[g])) for g in groups})]
+                  + [(f"- {w}", {g: sum(1 for r in unreadable[g] if w in why_unreadable(r)) for g in groups})
+                     for w in reasons])
+
+    # 3. syntactic
+    lines += ["", "## 3. Syntactic check (compare.py)", "",
+              "On every checkable description. equivalent: the same formula; renamed: the same with other names; "
+              "near: the same apart from < vs <=, an open vs a closed interval end, or an outer G[0,inf] — these "
+              "three are a match. same_pattern: the same structure, other bounds or conditions; different; "
+              "unparseable: the answer can't be read (or the model wrote no formula). These go on to the semantic "
+              "check. Shares of the checked descriptions.", ""]
+    lines += step("", [("checked", {g: len(checkable[g]) for g in groups})]
+                  + [(f"- {level}", {g: share(sum(1 for r in checkable[g] if r["best"] == level), len(checkable[g]))
+                                     for g in groups}) for level in ORDER]
+                  + [("**match**", {g: share(len(checkable[g]) - len(to_sat[g]), len(checkable[g])) for g in groups}),
+                     ("**no match: to the semantic check**", {g: share(len(to_sat[g]), len(checkable[g])) for g in groups})])
+
+    # 4. semantic
+    lines += ["", "## 4. Semantic check (stlsat)", ""]
+    if not sat_run:
+        lines += ["Not run (--no-sat): the descriptions of step 3 with no match are out."]
+    else:
+        checked = {g: [r for r in to_sat[g] if best_sat(r) is not None] for g in groups}
+        unchecked = {g: [r for r in to_sat[g] if best_sat(r) is None] for g in groups}
+        lines += ["On the descriptions the syntactic check didn't match. stlsat says whether the answer means the same "
+                  "as the dataset's formula (discrete time, inclusive until): equivalent (a match), stronger (the "
+                  "answer asks more: it implies the dataset's formula, not the converse), weaker (the converse), "
+                  "incomparable (neither implies the other), unknown (past its time). It can't take formulas with "
+                  "an infinite or a named interval end, or arithmetic beyond affine, nor the answers with other "
+                  "numbers of atoms or signals than the dataset's formula: when neither answer can be checked, "
+                  "the description isn't (why below, per answer: a description may have two reasons).", ""]
+        reasons = sorted({w for g in groups for r in unchecked[g] for w in why_sat_unchecked(r)},
+                         key=lambda w: -sum(w in why_sat_unchecked(r) for g in groups for r in unchecked[g]))
+        lines += step("", [("to check", {g: len(to_sat[g]) for g in groups}),
+                           ("not checkable by stlsat", {g: share(len(unchecked[g]), len(to_sat[g])) for g in groups})]
+                      + [(f"- {w}", {g: sum(1 for r in unchecked[g] if w in why_sat_unchecked(r)) for g in groups})
+                         for w in reasons]
+                      + [("checked", {g: share(len(checked[g]), len(to_sat[g])) for g in groups})]
+                      + [(f"- {o}", {g: share(sum(1 for r in checked[g] if best_sat(r) == o), len(checked[g]))
+                                     for g in groups}) for o in SAT_RANK]
+                      + [("**match** (equivalent)", {g: sum(1 for r in checked[g] if best_sat(r) == "equivalent")
+                                                     for g in groups}),
+                         ("**no match**", {g: len(to_sat[g]) - sum(1 for r in checked[g] if best_sat(r) == "equivalent")
+                                           for g in groups})])
+        near = {g: [r for r in checkable[g] if r["best"] == "near"] for g in groups}
+        lines += ["", "Not in the count above: stlsat checks the answers at near too, already a match for the "
+                  "syntactic check, and finds most of them not equivalent (mostly < vs <=). The descriptions whose "
+                  "closest answer is near, by the best outcome of their near answers:", ""]
+        lines += step("", [("near", {g: len(near[g]) for g in groups})]
+                      + [(f"- {o}", {g: sum(1 for r in near[g] if best_sat(r, ("near",)) == o) for g in groups})
+                         for o in SAT_RANK]
+                      + [("- sat_skipped", {g: sum(1 for r in near[g] if best_sat(r, ("near",)) is None) for g in groups})])
+
+    # 5. the dataset
+    lines += ["", "## 5. The dataset", "",
+              "How the candidates are split (src/dataset/sets.py, split). A fixed formula is the one checked (step 7 "
+              "applies the fix before the round trip), so a fixed description is in by its match like the others; "
+              "\"by hand only\" are those kept with no match.", ""]
+    pairs = {g: split[g][0] for g in groups}
+    dropped = {g: split[g][1] for g in groups}
+
+    def kind(r):
+        row = by_id.get(r["id"])
+        if row is not None and syntactic_match(row):
+            return "syntactic"
+        return "semantic" if row is not None and any_match(row) else "by hand"
+    action = lambda r: (r.get("manual") or {}).get("action")
+    out_reasons = [k for k in sets.SHORT_REASONS.values()
+                   if any(sets.short_reason(r["dropped"]) == k for g in groups for r in dropped[g])]
+    lines += step("", [("**in the dataset**", {g: share(len(pairs[g]), len(candidates_of[g])) for g in groups}),
+                       ("- syntactic match", {g: sum(1 for r in pairs[g] if kind(r) == "syntactic") for g in groups}),
+                       ("- semantic match (stlsat only)", {g: sum(1 for r in pairs[g] if kind(r) == "semantic") for g in groups}),
+                       ("- by hand only (kept with no match)", {g: sum(1 for r in pairs[g] if kind(r) == "by hand") for g in groups}),
+                       ("  of the pairs in, read by hand: kept", {g: sum(1 for r in pairs[g] if action(r) == "keep") for g in groups}),
+                       ("  of the pairs in, read by hand: fixed", {g: sum(1 for r in pairs[g] if action(r) == "fix") for g in groups}),
+                       ("**out**", {g: share(len(dropped[g]), len(candidates_of[g])) for g in groups})]
+                  + [(f"- {k}", {g: sum(1 for r in dropped[g] if sets.short_reason(r["dropped"]) == k) for g in groups})
+                     for k in out_reasons])
+    lines += ["", f"The dataset: {' + '.join(f'{len(pairs[g])} {GROUP_NAMES[g]}' for g in groups)} = "
+              f"{sum(len(pairs[g]) for g in groups)} pairs."]
+
+    # details
+    lines += ["", "## Details", "", "### Matches per model", "",
+              "Share of the checkable descriptions whose formula each model matched (either check), both matched, "
+              "or neither did.", ""]
     lines += table(["Group"] + labels + ["Both", "Neither"],
-                   [[g] + [share(sum(1 for r in checkable[g] if matched(r["models"][m])), len(checkable[g])) for m in labels]
+                   [[GROUP_NAMES[g]] + [share(sum(1 for r in checkable[g] if matched(r["models"][m])), len(checkable[g])) for m in labels]
                     + [share(sum(1 for r in checkable[g] if both_match(r)), len(checkable[g])),
                        share(sum(1 for r in checkable[g] if both_miss(r)), len(checkable[g]))] for g in groups])
     for m in labels:
-        lines += ["", f"## Levels: {m}", ""]
+        lines += ["", f"### Syntactic levels: {m}", ""]
         lines += table(["Group"] + list(ORDER),
-                       [[g] + [share(sum(1 for r in checkable[g] if r["models"][m]["level"] == level), len(checkable[g]))
-                               for level in ORDER] for g in groups])
-    lines += ["", "## Near: what differs", "", "Answers at level near, by the details they differ in (one answer may differ in two).", ""]
-    near = {m: {d: sum(1 for r in rows if d in (r["models"][m].get("near") or [])) for d in ("strict", "open_end", "outer_always")}
-            for m in labels}
-    lines += table(["Detail"] + labels, [[d] + [near[m][d] for m in labels] for d in ("strict", "open_end", "outer_always")])
+                       [[GROUP_NAMES[g]] + [share(sum(1 for r in checkable[g] if r["models"][m]["level"] == level), len(checkable[g]))
+                                            for level in ORDER] for g in groups])
+    lines += ["", "### Near: what differs", "", "Answers at level near, by the details they differ in (one answer may differ in two).", ""]
+    near_details = ("strict", "open_end", "outer_always")
+    counts = {m: {d: sum(1 for r in rows if d in (r["models"][m].get("near") or [])) for d in near_details} for m in labels}
+    lines += table(["Detail"] + labels, [[d] + [counts[m][d] for m in labels] for d in near_details])
     lines += sat_section(rows, checkable, groups, labels)
     if "paraphrase" in groups:
         originals = {r["id"]: r for r in rows if r["group"] != "paraphrase"}
         compared = [(r, originals[r["augmented_from"]]) for r in checkable["paraphrase"] if r["augmented_from"] in originals]
         rank = lambda r: ORDER.index(r["best"])
-        lines += ["", "## Paraphrases against their originals", "",
-                  "The closest level of a paraphrase's two answers against that of its original's.", ""]
+        lines += ["", "### Paraphrases against their originals", "",
+                  "The closest syntactic level of a paraphrase's two answers against that of its original's.", ""]
         lines += table(["Paraphrase", "Paraphrases"],
                        [["closer", share(sum(1 for p, o in compared if rank(p) < rank(o)), len(compared))],
                         ["as close", share(sum(1 for p, o in compared if rank(p) == rank(o)), len(compared))],
                         ["farther", share(sum(1 for p, o in compared if rank(p) > rank(o)), len(compared))],
                         ["original matched, paraphrase not", share(sum(1 for p, o in compared if any_match(o) and not any_match(p)), len(compared))]])
+    sheets = review_sheets(rows)
     lines += ["", "## To read", "", "Sheets of `roundtrip.xlsx`:", ""]
     lines += table(["Sheet", "Descriptions", "Why"],
-                   [["set 1, both miss", len(review_sheets(rows)["set 1, both miss"]), "neither model wrote the formula back, so the pair is out: keep it when the description is enough after all, fix the formula when the description is right and the formula opaque (phi for a condition the description spells out)"],
-                    [NOT_CHECKABLE_SHEET, len(review_sheets(rows)[NOT_CHECKABLE_SHEET]), "stlgen can't read the formula, so the pair is out: the column why not checkable says what it has that stlgen doesn't take, the models' formulas are there to compare by eye; keep it when the description is right, fix the formula into one stlgen reads (then it is checked)"],
-                    ["paraphrase loses it", len(review_sheets(rows)["paraphrase loses it"]), "the original's formula was matched, the paraphrase's not: it may lose something"],
-                    [SAT_SHEET, len(review_sheets(rows)[SAT_SHEET]), "the descriptions with at least one answer stlsat checked (not equivalent or renamed already, not skipped), both groups: its outcome in the columns sat"],
+                   [["set 1, both miss", len(sheets["set 1, both miss"]), "neither model wrote the formula back, so the pair is out: keep it when the description is enough after all, fix the formula when the description is right and the formula opaque (phi for a condition the description spells out)"],
+                    [NOT_CHECKABLE_SHEET, len(sheets[NOT_CHECKABLE_SHEET]), "stlgen can't read the formula, so the pair is out: the column why not checkable says what it has that stlgen doesn't take, the models' formulas are there to compare by eye; keep it when the description is right, fix the formula into one stlgen reads (then it is checked)"],
+                    ["paraphrase loses it", len(sheets["paraphrase loses it"]), "the original's formula was matched, the paraphrase's not: it may lose something"],
+                    [SAT_SHEET, len(sheets[SAT_SHEET]), "the descriptions with at least one answer stlsat checked (not equivalent or renamed already, not skipped), both groups: its outcome in the columns sat"],
                     ["all", len(rows), "every description"]])
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def sat_section(rows: list[dict], checkable: dict, groups: list[str], labels: list[str]) -> list[str]:
-    """The report's part on stlsat: outcomes of the answers it checked, the matches only it found, why it couldn't."""
+    """The details on stlsat: per model, the outcomes of the answers it was given, the matches only it found, why it
+    skipped answers, the dataset formulas it flags."""
     checked = lambda r, m: r["models"][m].get("level") in SAT_LEVELS and r["models"][m].get("sat") is not None
     if not any(checked(r, m) for r in rows for m in labels):
         return []
-    lines = ["", "## Meaning (stlsat)", "",
-             "The answers at near, same_pattern or different, checked by stlsat (discrete time, inclusive until; "
-             "formulas with inf, named bounds or products skipped: sat_skipped). stronger: the answer implies the dataset's "
-             "formula, not the converse; weaker: the converse.", ""]
-    for m in labels:
-        lines += ["", f"### {m}", ""]
-        lines += table(["Group", "Checked"] + list(sat.OUTCOMES),
-                       [[g, sum(1 for r in checkable[g] if checked(r, m))]
-                        + [sum(1 for r in checkable[g] if checked(r, m) and r["models"][m]["sat"] == o) for o in sat.OUTCOMES]
-                        for g in groups])
-    lines += ["", "Matches found only by stlsat (the answer's level is same_pattern or different), per group and model:", ""]
+    lines = ["", "### stlsat per answer", "",
+             "Every answer at near, same_pattern or different, per model (given: the answers stlsat was given, "
+             "skipped ones included).", ""]
+    lines += table(["Group", "Model", "Given"] + list(sat.OUTCOMES),
+                   [[GROUP_NAMES[g], m, sum(1 for r in checkable[g] if checked(r, m))]
+                    + [sum(1 for r in checkable[g] if checked(r, m) and r["models"][m]["sat"] == o) for o in sat.OUTCOMES]
+                    for g in groups for m in labels])
+    lines += ["", "Matches found only by stlsat (the answer's level is same_pattern or different), per model:", ""]
     lines += table(["Group"] + labels,
-                   [[g] + [sum(1 for r in checkable[g] if r["models"][m]["level"] in ("same_pattern", "different")
-                                and r["models"][m].get("sat") == "equivalent") for m in labels] for g in groups])
+                   [[GROUP_NAMES[g]] + [sum(1 for r in checkable[g] if r["models"][m]["level"] in ("same_pattern", "different")
+                                            and r["models"][m].get("sat") == "equivalent") for m in labels] for g in groups])
     reasons = {}
     for r in rows:
         for m in labels:
             if checked(r, m) and r["models"][m]["sat"] == "sat_skipped":
                 reason = r["models"][m]["sat_reason"].split(" (")[0]
                 reasons[reason] = reasons.get(reason, 0) + 1
-    lines += ["", "Why stlsat skipped an answer (sat_skipped, both models together):", ""]
+    lines += ["", "Why stlsat skipped an answer (both models together, near answers included):", ""]
     lines += table(["Reason", "Answers"], [[k, n] for k, n in sorted(reasons.items(), key=lambda x: -x[1])])
     flagged = {}
     for r in rows:
         if r["stl_flag"] in ("unsatisfiable", "valid"):
             flagged.setdefault((r["stl_flag"], r["stl"]), []).append(r["id"])
-    lines += ["", "Dataset formulas that nothing satisfies (unsatisfiable) or everything does (valid), for stlsat: "
+    lines += ["", "### Formulas stlsat flags", "",
+              "Dataset formulas that nothing satisfies (unsatisfiable) or everything does (valid), for stlsat: "
               "against them, equivalent says little.", ""]
     lines += table(["Flag", "Formula", "Descriptions"],
                    [[f, f"`{stl}`", ", ".join(ids)] for (f, stl), ids in sorted(flagged.items())]) if flagged else ["None."]
@@ -757,16 +891,16 @@ def import_decisions(path: Path = OUT_DIR / "roundtrip.xlsx") -> bool:
     return True
 
 
-def split_dataset(rows: list[dict]) -> dict[str, dict[str, int]]:
+def split_dataset(rows: list[dict]) -> dict[str, tuple[list[dict], list[dict]]]:
     """
     The candidates split by the round trip's verdicts and the decisions taken by hand (sets.split): set 1 into
     set_1/pairs.jsonl, dropped.jsonl and pairs1.xlsx, then its paraphrases (against set 1's new pairs) into
     set_1/augmented/pairs.jsonl and dropped.jsonl. A group without candidates is left as it is. Returns, per group,
-    the candidates per outcome: match, by hand (kept or fixed), or why they are out.
+    its pairs and its dropped rows (with `dropped`, why), for the report.
     """
     verdicts = {r["id"]: verdict(r) for r in rows}
     decisions = read_decisions()
-    counts, originals = {}, None
+    split, originals = {}, None
     for group, folder in (("set_1", SET_1_DIR), ("paraphrase", AUGMENTED_DIR)):
         found = candidates(group)
         if not found:
@@ -775,24 +909,22 @@ def split_dataset(rows: list[dict]) -> dict[str, dict[str, int]]:
         sets.write_split(pairs, dropped, folder, xlsx=group == "set_1")
         if group == "set_1":
             originals = {r["id"] for r in pairs}
-        c = {"match": sum(1 for r in pairs if r["id"] not in decisions),
-             "kept or fixed by hand": sum(1 for r in pairs if r["id"] in decisions)}
-        for r in dropped:
-            reason = sets.short_reason(r["dropped"])
-            c[reason] = c.get(reason, 0) + 1
-        counts[group] = c
-    return counts
+        split[group] = pairs, dropped
+    return split
 
 
 def write_outputs(rows: list[dict]) -> Path:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     with open(OUT_DIR / "results.jsonl", "w", encoding="utf-8") as out:
         out.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
-    counts = split_dataset(rows)
-    for group, c in counts.items():
-        print(f"{group}: {c['match'] + c['kept or fixed by hand']} in the dataset; "
-              + ", ".join(f"{k} {n}" for k, n in c.items()))
-    write_report(rows, OUT_DIR / "report.md", counts)
+    split = split_dataset(rows)
+    for group, (pairs, dropped) in split.items():
+        out = {}
+        for r in dropped:
+            out[sets.short_reason(r["dropped"])] = out.get(sets.short_reason(r["dropped"]), 0) + 1
+        print(f"{group}: {len(pairs)} in the dataset, {len(dropped)} out ("
+              + ", ".join(f"{k} {n}" for k, n in out.items()) + ")")
+    write_report(rows, OUT_DIR / "report.md", split)
     pending = not_imported()
     if pending:   # the xlsx holds decisions written by hand that would be lost
         print(f"roundtrip.xlsx NOT rewritten: it has {len(pending)} decisions not in manual.jsonl yet "
