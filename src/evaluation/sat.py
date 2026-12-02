@@ -36,7 +36,7 @@ checkable" says only that stlgen can't read the dataset's formula (roundtrip.py)
 
 Renaming: the names of cand are given one to one to those of ref of the same kind (atom to atom, signal to signal,
 parameter to parameter); a different number of names of one kind, or more than MAX_RENAMINGS ways, is skipped. The ways are tried from the
-likeliest (the mapping compare.py found, then equal names, then names in the same conditions: speed > 80 and v > 80),
+likeliest (equal names, then names in the same conditions: speed > 80 and v > 80),
 and the first equivalent one stops the search; otherwise the best certain outcome wins (stronger, weaker, then
 incomparable). After MAX_TIMEOUTS renamings that ran past their time, the search stops.
 """
@@ -288,7 +288,7 @@ def _conditions(tree: dict, own) -> dict:
     return {i: sorted(found.get(i, [])) for i in own}
 
 
-def renamings(reference: dict, candidate: dict, hint: dict | None = None) -> list[dict]:
+def renamings(reference: dict, candidate: dict) -> list[dict]:
     """
     The one-to-one ways of giving the candidate's names those of the reference, kind by kind, likeliest first:
     {(kind, candidate name): (kind, reference name)}. Skipped when a kind has a different number of names, or
@@ -309,14 +309,11 @@ def renamings(reference: dict, candidate: dict, hint: dict | None = None) -> lis
     if count > MAX_RENAMINGS:
         raise Skipped(f"too many renamings to try ({count})")
     ref_cond, cand_cond = _conditions(reference, ref_names), _conditions(candidate, cand_names)
-    hint = hint or {}
 
     def score(mapping):
         s = 0
         for c, r in mapping.items():
-            if hint.get(c[1]) == r[1]:
-                s += 100
-            elif c[1] == r[1] and c[1] not in hint:
+            if c[1] == r[1]:
                 s += 10
             s += len(set(cand_cond[c]) & set(ref_cond[r]))
         return -s
@@ -358,11 +355,11 @@ def _outcome(a: str, b: str) -> str:
             ("unsat", "sat"): "weaker", ("sat", "sat"): "incomparable"}[(a, b)]
 
 
-def check(reference: dict, candidate: dict, hint: dict | None = None) -> dict:
+def check(reference: dict, candidate: dict) -> dict:
     """
     -> {"sat": outcome, "sat_mapping": {candidate's name: reference's name} for the names that differ,
     "sat_values": {reference's parameter or "inf": the value it was given} (assign_values), "sat_reason": why
-    sat_skipped, else None}. `hint`: compare.py's mapping, tried first.
+    sat_skipped, else None}.
     """
     def skipped(reason):
         return {"sat": "sat_skipped", "sat_mapping": {}, "sat_values": {}, "sat_reason": reason}
@@ -371,7 +368,7 @@ def check(reference: dict, candidate: dict, hint: dict | None = None) -> dict:
             reason = why_skipped(tree)
             if reason:
                 return skipped(reason)
-        ways = renamings(reference, candidate, hint)
+        ways = renamings(reference, candidate)
     except Skipped as exc:
         return skipped(str(exc))
     ref_names = names_of(reference)

@@ -2,7 +2,6 @@
 import pytest
 
 from src.evaluation import sat
-from src.evaluation.compare import compare
 from src.evaluation.stlgen import StlgenError, parse_many
 
 
@@ -23,7 +22,7 @@ def trees(*formulas: str) -> list[dict]:
 
 def check(reference: str, candidate: str) -> dict:
     r, c = trees(reference, candidate)
-    return sat.check(r, c, compare(r, c)["mapping"])
+    return sat.check(r, c)
 
 
 @pytest.mark.parametrize("reference, candidate, outcome", [

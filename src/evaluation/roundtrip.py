@@ -421,7 +421,7 @@ def add_sat(rows: list[dict], references: dict, workers: int = 8) -> None:
 
     def one(task):
         reference, v = task
-        v |= sat.check(reference, v["tree"], v.get("mapping"))
+        v |= sat.check(reference, v["tree"])
         done[0] += 1
         if done[0] % 200 == 0:
             print(f"  {done[0]}/{len(tasks)} answers checked ({time.time() - started:.0f} s)")
