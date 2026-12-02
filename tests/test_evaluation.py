@@ -1,7 +1,7 @@
 """The comparator of formulas (src/evaluation/compare.py), on trees parsed by stlgen: one case per rewrite and level."""
 import pytest
 
-from src.evaluation.compare import compare
+from src.evaluation.compare import compare, standard_text
 from src.evaluation.stlgen import StlgenError, parse_many
 
 
@@ -133,16 +133,16 @@ def test_outer_always_only_at_the_top():
     assert level("F[0,5] G[0,inf] a", "F[0,5] a") != "near"
 
 
-# ---------------------------------------------------------------- same pattern, different, unparseable
+# ---------------------------------------------------------------- different, unparseable
 
-def test_same_pattern_other_bound():
+def test_different_other_bound():
     result = check("F[0,10] (x > 3)", "F[0,20] (x > 3)")
-    assert result["level"] == "same_pattern" and result["bounds_equal"] is False and result["leaves_equal"] is True
+    assert result["level"] == "different" and result["bounds_equal"] is False and result["leaves_equal"] is True
 
 
-def test_same_pattern_other_constant():
+def test_different_other_constant():
     result = check("F[0,10] (x > 3)", "F[0,10] (y > 4)")
-    assert result["level"] == "same_pattern" and result["bounds_equal"] is True and result["leaves_equal"] is False
+    assert result["level"] == "different" and result["bounds_equal"] is True and result["leaves_equal"] is False
 
 
 def test_different():
@@ -154,3 +154,15 @@ def test_unparseable_and_not_checkable():
     assert level("F[0,10] p", "eventually p within 10") == "unparseable"
     assert level("F[0,0.3] p", "F[0,1] p") == "not_checkable"
 
+
+
+@pytest.mark.parametrize("formula, written", [
+    ("!(F[0,20] b)", "G[0,20] !b"),
+    ("F[0,5] (x > 2)", "F[0,5] (2 - x < 0)"),
+    ("G[0,inf] (|c| <= 2)", "(G[0,inf] (-2 - c <= 0)) && (G[0,inf] (-2 + c <= 0))"),
+    ("G[0,inf] (a -> G[0,d) !b)", "G[0,inf] ((G[0,d) !b) || !a)"),
+    ("p U[t_1,t_2] q", "p U[t_1,t_2] q"),
+])
+def test_standard_text(formula, written):
+    """The standard form written as STL, for the report's examples: what the comparator compares."""
+    assert standard_text(parse_many({"f": formula})["f"]["ast"]) == written

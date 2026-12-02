@@ -9,10 +9,9 @@ holds:
                    strict          < vs <=, > vs >=
                    open_end        an open vs a closed end of an interval, [0,3) vs [0,3]
                    outer_always    G[0,inf] around the whole formula, or around some of its top-level conjuncts
-    same_pattern   the same pattern (src/normalization/pattern.py, as in analysis.md), with two flags:
+    different      anything else, with two flags:
                    bounds_equal    the same time intervals (as a multiset, parameters renamed)
                    leaves_equal    the same conditions: relations, atoms, true/false (as a multiset, names renamed)
-    different      anything else
 
 The standard form only rewrites what holds in any STL semantics (continuous or discrete time, strict or inclusive
 until), so it doesn't depend on which one a set uses:
@@ -39,12 +38,10 @@ from itertools import combinations, permutations, product
 from math import factorial
 import re
 
-from src.normalization.pattern import pattern
-
 MAX_ORDERS = 40320                # 8! orders of the names of one formula
 PLACEHOLDER = re.compile(r"§(\d+)§")  # a name's placeholder: § is never in a name, and survives repr()
 NEAR_DETAILS = ("strict", "open_end", "outer_always")
-LEVELS = ("equivalent", "renamed", "near", "same_pattern", "different", "unparseable", "not_checkable")
+LEVELS = ("equivalent", "renamed", "near", "different", "unparseable", "not_checkable")
 
 FLIP = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "==": "==", "!=": "!="}         # sides swapped
 NEGATION = {"<": ">=", "<=": ">", ">": "<=", ">=": "<", "==": "!=", "!=": "=="}     # relation negated
@@ -310,6 +307,42 @@ def standard_form(tree: tuple, name, options: Options) -> tuple:
     return _without_outer_always(form) if options.outer_always else form
 
 
+def standard_text(tree: dict) -> str:
+    """
+    The standard form of a formula (an stlgen tree) written as STL, with its own names: what the comparator compares
+    (for the report's examples). A comparison is one polynomial against 0 (x > 2 is written 2 - x < 0).
+    """
+    def polynomial(text):
+        text = re.sub(r"(^|(?<= ))1\*", "", text)
+        text = re.sub(r"(^|(?<= ))-1\*", "-", text)
+        return text.replace("+ -", "- ")
+
+    def bound(b):
+        return b[1] if isinstance(b, tuple) else str(b)
+
+    def write(form, inner=False):
+        kind = form[0]
+        if kind in ("true", "false"):
+            return kind
+        if kind == "atom":
+            return form[1]
+        if kind == "not":
+            return "!" + form[1][1]
+        if kind == "rel":
+            text = f"{polynomial(form[2])} {form[1]} 0"
+        elif kind in ("and", "or"):
+            text = (" && " if kind == "and" else " || ").join(write(part, True) for part in form[1])
+        else:
+            lower, upper, lower_open, upper_open = form[1]
+            iv = f"{'(' if lower_open else '['}{bound(lower)},{bound(upper)}{')' if upper_open else ']'}"
+            if kind in ("G", "F"):
+                text = f"{kind}{iv} {write(form[2], True)}"
+            else:
+                text = f"{write(form[2], True)} {kind}{iv} {write(form[3], True)}"
+        return f"({text})" if inner else text
+    return write(standard_form(nnf(tree), lambda identifier: identifier[1], Options()))
+
+
 def _parts(form: tuple, leaves: bool) -> list[str]:
     """The intervals (leaves=False) or the conditions (leaves=True) of a standard form, sorted, repeats kept."""
     out = []
@@ -414,7 +447,7 @@ def compare(reference: dict | None, candidate: dict | None) -> dict:
     -> {"level", "renamed", "mapping", "near", "bounds_equal", "leaves_equal", "exact"}:
     renamed: whether names had to be renamed (equivalent: False; renamed: True; near: either);
     mapping: {candidate's name: reference's name} for every name that differs;
-    near: the details that differ (level near); bounds_equal, leaves_equal: for the levels below near;
+    near: the details that differ (level near); bounds_equal, leaves_equal: for different;
     exact: False if a renaming couldn't be tried in every order.
     """
     result = {"level": None, "renamed": None, "mapping": {}, "near": [], "bounds_equal": None,
@@ -468,6 +501,5 @@ def compare(reference: dict | None, candidate: dict | None) -> dict:
         text_t, _, exact_t = _any_names(theirs, render_t)
         flags[flag] = text_o == text_t
         result["exact"] = result["exact"] and exact_o and exact_t
-    level = "same_pattern" if pattern(reference)[0] == pattern(candidate)[0] else "different"
-    return result | flags | {"level": level}
+    return result | flags | {"level": "different"}
 

@@ -22,7 +22,7 @@ def test_empty_formula_is_a_final_answer():
 
 def test_best_level():
     assert roundtrip.best_level({"a": {"level": "near"}, "b": {"level": "different"}}) == "near"
-    assert roundtrip.best_level({"a": {"level": "unparseable"}, "b": {"level": "same_pattern"}}) == "same_pattern"
+    assert roundtrip.best_level({"a": {"level": "unparseable"}, "b": {"level": "different"}}) == "different"
     assert roundtrip.best_level({"a": {"level": None}, "b": {"level": "equivalent"}}) is None
     assert roundtrip.best_level({"a": {"level": "not_checkable"}, "b": {"level": "not_checkable"}}) == "not_checkable"
 
@@ -97,7 +97,7 @@ def test_not_checkable_rows_keep_the_answers(monkeypatch):
 def test_matched_with_stlsat():
     assert roundtrip.matched({"level": "near"})
     assert roundtrip.matched({"level": "different", "sat": "equivalent"})
-    assert not roundtrip.matched({"level": "same_pattern", "sat": "stronger"})
+    assert not roundtrip.matched({"level": "different", "sat": "stronger"})
     assert not roundtrip.matched({"level": "different", "sat": None})
     assert roundtrip.sat_details({"level": "different", "sat": "equivalent", "sat_mapping": {"open": "door_open"}}) \
         == "equivalent (open -> door_open)"
