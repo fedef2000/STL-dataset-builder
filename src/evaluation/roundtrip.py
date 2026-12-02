@@ -643,7 +643,9 @@ def write_report(rows: list[dict], path: Path, split: dict[str, tuple[list[dict]
     of = {g: [r for r in rows if r["group"] == g] for g in groups}
     unreadable = {g: [r for r in of[g] if r["best"] == "not_checkable"] for g in groups}
     checkable = {g: [r for r in of[g] if r["best"] != "not_checkable"] for g in groups}
-    to_sat = {g: [r for r in checkable[g] if not syntactic_match(r)] for g in groups}
+    matched_syntax = {g: [r for r in checkable[g] if syntactic_match(r)] for g in groups}
+    # to the semantic check: closest answer different (an unparseable one has nothing stlsat could read)
+    to_sat = {g: [r for r in checkable[g] if r["best"] == "different"] for g in groups}
     sat_run = any(v.get("sat") is not None for r in rows for v in r["models"].values())
 
     def step(header: str, items: list[tuple[str, dict]]) -> list[str]:
@@ -688,12 +690,12 @@ def write_report(rows: list[dict], path: Path, split: dict[str, tuple[list[dict]
               "On every checkable description. equivalent: the same formula; renamed: the same with other names; "
               "near: the same apart from < vs <=, an open vs a closed interval end, or an outer G[0,inf] — these "
               "three are a match. different: anything else; "
-              "unparseable: the answer can't be read (or the model wrote no formula). These go on to the semantic "
-              "check. Shares of the checked descriptions.", ""]
+              "unparseable: the answer can't be read (or the model wrote no formula). The different ones go on to the "
+              "semantic check. Shares of the checked descriptions.", ""]
     lines += step("", [("checked", {g: len(checkable[g]) for g in groups})]
                   + [(f"- {level}", {g: share(sum(1 for r in checkable[g] if r["best"] == level), len(checkable[g]))
                                      for g in groups}) for level in ORDER]
-                  + [("**match**", {g: share(len(checkable[g]) - len(to_sat[g]), len(checkable[g])) for g in groups}),
+                  + [("**match**", {g: share(len(matched_syntax[g]), len(checkable[g])) for g in groups}),
                      ("**no match: to the semantic check**", {g: share(len(to_sat[g]), len(checkable[g])) for g in groups})])
     lines += examples_section(rows)
 
@@ -704,7 +706,7 @@ def write_report(rows: list[dict], path: Path, split: dict[str, tuple[list[dict]
     else:
         checked = {g: [r for r in to_sat[g] if best_sat(r) is not None] for g in groups}
         unchecked = {g: [r for r in to_sat[g] if best_sat(r) is None] for g in groups}
-        lines += ["On the descriptions the syntactic check didn't match. stlsat says whether the answer means the same "
+        lines += ["On the descriptions the syntactic check found different. stlsat says whether the answer means the same "
                   "as the dataset's formula, the original (discrete time, inclusive until): equivalent (a match), "
                   "generated implies original (the answer asks more: it implies the original, not the converse), "
                   "original implies generated (the converse), incomparable (neither implies the other), unknown (past its time). inf and the named interval ends "
