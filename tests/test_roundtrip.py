@@ -58,7 +58,7 @@ def test_review_sheets_and_verdict():
 def test_sat_sheet():
     labels = [roundtrip.short(m) for m in roundtrip.MODELS]
     checked = dict(zip(labels, ({"level": "different", "sat": "stronger"}, {"level": "renamed", "sat": "equivalent"})))
-    skipped = dict(zip(labels, ({"level": "near", "sat": "sat_skipped"}, {"level": "unparseable", "sat": None})))
+    skipped = dict(zip(labels, ({"level": "different", "sat": "sat_skipped"}, {"level": "unparseable", "sat": None})))
     already = {m: {"level": "equivalent", "sat": "equivalent"} for m in labels}
     rows = [{"id": i, "group": "set_1", "augmented_from": None, "best": "different", "models": models}
             for i, models in (("A:D1", checked), ("B:D1", skipped), ("C:D1", already))]
@@ -101,5 +101,5 @@ def test_matched_with_stlsat():
     assert not roundtrip.matched({"level": "different", "sat": None})
     assert roundtrip.sat_details({"level": "different", "sat": "equivalent", "sat_mapping": {"open": "door_open"}}) \
         == "equivalent (open -> door_open)"
-    assert roundtrip.sat_details({"level": "near", "sat": "sat_skipped", "sat_reason": "an infinite interval end"}) \
+    assert roundtrip.sat_details({"level": "different", "sat": "sat_skipped", "sat_reason": "an infinite interval end"}) \
         == "sat_skipped: an infinite interval end"

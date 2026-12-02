@@ -85,18 +85,6 @@ On the descriptions the syntactic check found different. stlsat says whether the
 | **match** (equivalent) | 8 | 12 |
 | **no match** | 1015 | 58 |
 
-Not in the count above: stlsat checks the answers at near too, already a match for the syntactic check, and finds most of them not equivalent (mostly < vs <=). The descriptions whose closest answer is near, by the best outcome of their near answers:
-
-|  | set 1 | paraphrases |
-|---|---|---|
-| near | 86 | 139 |
-| - equivalent | 3 | 1 |
-| - generated implies original | 44 | 74 |
-| - original implies generated | 28 | 44 |
-| - incomparable | 9 | 16 |
-| - unknown | 0 | 0 |
-| - sat_skipped | 2 | 4 |
-
 ## 5. The dataset
 
 How the candidates are split (src/dataset/sets.py, split).
@@ -121,5 +109,5 @@ Sheets of `roundtrip.xlsx`:
 | set 1, both miss | 1034 | neither model wrote the formula back, so the pair is out |
 | set 1, not checkable | 106 | stlgen can't read the formula, so the pair is out: the column why not checkable says what it has that stlgen doesn't take, the models' formulas are there to compare by eye |
 | paraphrase loses it | 64 | the original's formula was matched, the paraphrase's not: it may lose something |
-| stlsat checked | 683 | the descriptions with at least one answer stlsat checked (not equivalent or renamed already, not skipped), both groups: its outcome in the columns sat |
+| stlsat checked | 476 | the descriptions with at least one answer stlsat checked (not equivalent or renamed already, not skipped), both groups: its outcome in the columns sat |
 | all | 2856 | every description |

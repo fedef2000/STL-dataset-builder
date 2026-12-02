@@ -16,7 +16,7 @@ fixed by hand. Both models are asked about it all the same, so that the sheet "s
 shows their formulas next to ours, for deciding by hand.
 
 Two stages compare an answer with the dataset's formula: compare.py (written the same way, up to renaming: the `level`)
-and, for the answers it doesn't match exactly (near, different), stlsat (sat.py: the same meaning, the
+and, for the answers it finds different, stlsat (sat.py: the same meaning, the
 `sat` outcome). An answer matches when its level is equivalent, renamed or near, or stlsat finds it equivalent.
 """
 import json
@@ -47,7 +47,7 @@ AUGMENTED_DIR = SET_1_DIR / "augmented"
 # From the closest to the farthest: the order in which a description's two answers are ranked
 ORDER = ("equivalent", "renamed", "near", "different", "unparseable")
 MATCH = ("equivalent", "renamed", "near")
-SAT_LEVELS = ("near", "different")   # the levels whose answers stlsat checks
+SAT_LEVELS = ("different",)   # the levels whose answers stlsat checks (near is a match already)
 
 SYSTEM_PROMPT = """\
 You translate a natural-language requirement into a Signal Temporal Logic (STL) formula. You get one description, \
@@ -402,7 +402,7 @@ def results(items: list[dict], references: dict, use_sat: bool = True, workers: 
 def add_sat(rows: list[dict], references: dict, workers: int = 8) -> None:
     """
     stlsat's outcome on every answer (sat.py), in place: equivalent and renamed answers are equivalent already (no
-    call); near and different ones are checked; the others (no answer, unparseable) get None. Then the
+    call); different ones are checked; the others (no answer, unparseable) get None. Then the
     flag of every dataset formula stlsat can take.
     """
     tasks = []
@@ -514,7 +514,7 @@ SAT_SHEET = "stlsat checked"
 
 
 def sat_checked(verdict: dict) -> bool:
-    """An answer stlsat really checked: at a level it checks (near, different), and not skipped."""
+    """An answer stlsat really checked: at a level it checks (different), and not skipped."""
     return verdict.get("level") in SAT_LEVELS and verdict.get("sat") not in (None, "sat_skipped")
 
 
@@ -545,10 +545,10 @@ def syntactic_match(row: dict) -> bool:
     return any(v["level"] in MATCH for v in row["models"].values())
 
 
-def best_sat(row: dict, levels=SAT_LEVELS) -> str | None:
-    """The best stlsat outcome (SAT_RANK) among the description's answers at `levels` that stlsat really checked;
+def best_sat(row: dict) -> str | None:
+    """The best stlsat outcome (SAT_RANK) among the description's answers that stlsat really checked (SAT_LEVELS);
     None when it checked none."""
-    found = [v["sat"] for v in row["models"].values() if v.get("level") in levels and v.get("sat") in SAT_RANK]
+    found = [v["sat"] for v in row["models"].values() if v.get("level") in SAT_LEVELS and v.get("sat") in SAT_RANK]
     return min(found, key=SAT_RANK.index) if found else None
 
 
@@ -728,14 +728,6 @@ def write_report(rows: list[dict], path: Path, split: dict[str, tuple[list[dict]
                                                      for g in groups}),
                          ("**no match**", {g: len(to_sat[g]) - sum(1 for r in checked[g] if best_sat(r) == "equivalent")
                                            for g in groups})])
-        near = {g: [r for r in checkable[g] if r["best"] == "near"] for g in groups}
-        lines += ["", "Not in the count above: stlsat checks the answers at near too, already a match for the "
-                  "syntactic check, and finds most of them not equivalent (mostly < vs <=). The descriptions whose "
-                  "closest answer is near, by the best outcome of their near answers:", ""]
-        lines += step("", [("near", {g: len(near[g]) for g in groups})]
-                      + [(f"- {SAT_NAMES.get(o, o)}", {g: sum(1 for r in near[g] if best_sat(r, ("near",)) == o) for g in groups})
-                         for o in SAT_RANK]
-                      + [("- sat_skipped", {g: sum(1 for r in near[g] if best_sat(r, ("near",)) is None) for g in groups})])
 
     # 5. the dataset
     lines += ["", "## 5. The dataset", "", "How the candidates are split (src/dataset/sets.py, split).", ""]
