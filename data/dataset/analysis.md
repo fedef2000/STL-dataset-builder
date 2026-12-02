@@ -8,18 +8,18 @@ Paraphrases: those step 9 adds to the descriptions (see Paraphrases below); they
 
 | Set | Descriptions | Paraphrases | Formulas |
 |---|---|---|---|
-| set_1 | 572 | 1075 | 558 |
+| set_1 | 572 | 1080 | 558 |
 | set_2 | 2378 | 0 | 1189 |
 | set_3 | 2000 | 0 | 1000 |
-| total | 4950 | 1075 | 2747 |
+| total | 4950 | 1080 | 2747 |
 
 ## Set 1: round trip
 
 Every description of set 1 is a candidate; the round trip of step 8 (a model writes the formula from the description alone) decides which are in the dataset: those at least one of its two models wrote back, and those kept or fixed by hand after reading them. Out: neither model wrote the formula back, stlgen can't read the formula (not checkable), or dropped by hand.
 
-| Candidates | In the dataset | Match | Kept or fixed by hand | Out | both miss | not checkable | dropped by hand |
-|---|---|---|---|---|---|---|---|
-| 1712 | 33.4% | 535 | 37 | 1140 | 1031 | 106 | 3 |
+| Candidates | In the dataset | Match | Kept or fixed by hand | Out | both miss | not checkable |
+|---|---|---|---|---|---|---|
+| 1712 | 33.4% | 572 | 0 | 1140 | 1034 | 106 |
 
 ## Paraphrases
 
@@ -27,7 +27,7 @@ Step 9: a model writes two paraphrases of each pair of set 1 in the dataset, kee
 
 | Set | Descriptions paraphrased | Formulas | Paraphrases | Out (round trip or by hand) | Missing a symbol | Word difference |
 |---|---|---|---|---|---|---|
-| set_1 | 556 | 543 | 1075 | 61 | 10 | 0.55 |
+| set_1 | 559 | 546 | 1080 | 64 | 9 | 0.55 |
 
 ## Patterns
 
@@ -35,10 +35,10 @@ The pattern of a formula: its temporal and Boolean structure, each condition a G
 
 | Set | Formulas | Patterns | Top 10 cover |
 |---|---|---|---|
-| set_1 | 558 | 105 | 73.7% |
+| set_1 | 558 | 103 | 74.6% |
 | set_2 | 1189 | 418 | 35.6% |
 | set_3 | 1000 | 401 | 25.5% |
-| total | 2747 | 811 | 35.7% |
+| total | 2747 | 810 | 35.9% |
 
 ### The 10 most common patterns of the dataset
 
@@ -47,8 +47,8 @@ Formulas of each set with the pattern, and their share of that set's formulas.
 | Pattern | set_1 | set_2 | set_3 | total |
 |---|---|---|---|---|
 | `G[#,#] φ` | 121 (21.7%) | 107 (9.0%) | 32 (3.2%) | 260 (9.5%) |
-| `F[#,#] φ` | 120 (21.5%) | 85 (7.1%) | 29 (2.9%) | 234 (8.5%) |
-| `φ U[#,#] ψ` | 59 (10.6%) | 25 (2.1%) | 17 (1.7%) | 101 (3.7%) |
+| `F[#,#] φ` | 122 (21.9%) | 85 (7.1%) | 29 (2.9%) | 236 (8.6%) |
+| `φ U[#,#] ψ` | 60 (10.8%) | 25 (2.1%) | 17 (1.7%) | 102 (3.7%) |
 | `G[#,#] F[#,#] φ` | 18 (3.2%) | 45 (3.8%) | 20 (2.0%) | 83 (3.0%) |
 | `F[#,#] G[#,#] φ` | 17 (3.0%) | 19 (1.6%) | 27 (2.7%) | 63 (2.3%) |
 | `G[#,inf] (φ -> F[#,#] ψ)` | 30 (5.4%) | 14 (1.2%) | 10 (1.0%) | 54 (2.0%) |
@@ -61,14 +61,14 @@ Formulas of each set with the pattern, and their share of that set's formulas.
 
 | Pattern | Formulas | Share |
 |---|---|---|
+| `F[#,#] φ` | 122 | 21.9% |
 | `G[#,#] φ` | 121 | 21.7% |
-| `F[#,#] φ` | 120 | 21.5% |
-| `φ U[#,#] ψ` | 59 | 10.6% |
+| `φ U[#,#] ψ` | 60 | 10.8% |
 | `G[#,inf] (φ -> F[#,#] ψ)` | 30 | 5.4% |
 | `G[#,#] F[#,#] φ` | 18 | 3.2% |
 | `F[#,#] G[#,#] φ` | 17 | 3.0% |
 | `G[#,inf] φ` | 17 | 3.0% |
-| `G[#,#] !φ` | 13 | 2.3% |
+| `G[#,#] !φ` | 15 | 2.7% |
 | `G[#,#] (φ && ψ)` | 9 | 1.6% |
 | `(F[#,#] φ) && (G[#,#] ψ)` | 7 | 1.3% |
 
@@ -108,18 +108,18 @@ In sets 1 and 2 the domain is the one step 5's models read in the paper (`generi
 
 | Domain | set_1 | set_2 | set_3 | total |
 |---|---|---|---|---|
-| generic | 349 (62.5%) | 663 (55.8%) | 58 (5.8%) | 1070 (39.0%) |
+| generic | 350 (62.7%) | 663 (55.8%) | 58 (5.8%) | 1071 (39.0%) |
 | automotive | 78 (14.0%) | 225 (18.9%) | 63 (6.3%) | 366 (13.3%) |
-| mobile robotics | 60 (10.8%) | 120 (10.1%) | 49 (4.9%) | 229 (8.3%) |
+| mobile robotics | 59 (10.6%) | 120 (10.1%) | 49 (4.9%) | 228 (8.3%) |
 | marine robotics | 3 (0.5%) | 25 (2.1%) | 81 (8.1%) | 109 (4.0%) |
-| aerial robotics | 12 (2.2%) | 20 (1.7%) | 51 (5.1%) | 83 (3.0%) |
-| industrial machinery | 3 (0.5%) | 24 (2.0%) | 55 (5.5%) | 82 (3.0%) |
+| industrial machinery | 5 (0.9%) | 24 (2.0%) | 55 (5.5%) | 84 (3.1%) |
+| aerial robotics | 11 (2.0%) | 20 (1.7%) | 51 (5.1%) | 82 (3.0%) |
 | robotic manipulation | 8 (1.4%) | 19 (1.6%) | 54 (5.4%) | 81 (2.9%) |
 | medical devices | 0 (0.0%) | 0 (0.0%) | 81 (8.1%) | 81 (2.9%) |
 | smart city | 14 (2.5%) | 5 (0.4%) | 60 (6.0%) | 79 (2.9%) |
 | railway | 3 (0.5%) | 21 (1.8%) | 55 (5.5%) | 79 (2.9%) |
 | power systems | 3 (0.5%) | 7 (0.6%) | 67 (6.7%) | 77 (2.8%) |
-| social dynamics | 4 (0.7%) | 22 (1.9%) | 48 (4.8%) | 74 (2.7%) |
+| social dynamics | 3 (0.5%) | 22 (1.9%) | 48 (4.8%) | 73 (2.7%) |
 | mechatronics | 5 (0.9%) | 10 (0.8%) | 58 (5.8%) | 73 (2.7%) |
 | epidemiology | 2 (0.4%) | 16 (1.3%) | 52 (5.2%) | 70 (2.5%) |
 | smart home | 8 (1.4%) | 6 (0.5%) | 51 (5.1%) | 65 (2.4%) |
@@ -132,11 +132,11 @@ Share of the formulas of each set that hold each operator.
 
 | Operator | set_1 | set_2 | set_3 | total |
 |---|---|---|---|---|
-| `G` | 61.8% | 69.6% | 59.4% | 64.3% |
-| `F` | 52.2% | 60.4% | 66.7% | 61.0% |
+| `G` | 61.5% | 69.6% | 59.4% | 64.2% |
+| `F` | 51.8% | 60.4% | 66.7% | 60.9% |
 | `U` | 13.1% | 13.5% | 5.5% | 10.5% |
 | `R` | 0.0% | 0.8% | 12.0% | 4.7% |
-| `!` | 9.0% | 16.5% | 31.1% | 20.3% |
-| `&&` | 16.1% | 41.9% | 38.7% | 35.5% |
-| `\|\|` | 2.3% | 15.1% | 24.1% | 15.8% |
-| `->` | 13.4% | 15.0% | 40.7% | 24.0% |
+| `!` | 9.1% | 16.5% | 31.1% | 20.3% |
+| `&&` | 15.8% | 41.9% | 38.7% | 35.4% |
+| `\|\|` | 2.2% | 15.1% | 24.1% | 15.8% |
+| `->` | 13.3% | 15.0% | 40.7% | 24.0% |

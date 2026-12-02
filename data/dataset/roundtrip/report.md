@@ -6,10 +6,10 @@ How the round trip filters the candidates, step by step. Each description is giv
 
 |  | set 1 | paraphrases |
 |---|---|---|
-| candidates (descriptions) | 1712 | 1136 |
-| their formulas | 1607 | 554 |
-| dropped by hand before the check (not asked) | 3 | 2 |
-| given to the models | 1709 | 1134 |
+| candidates (descriptions) | 1712 | 1144 |
+| their formulas | 1607 | 558 |
+| dropped by hand before the check (not asked) | 0 | 0 |
+| given to the models | 1712 | 1144 |
 
 ## 2. Not checkable at all
 
@@ -19,8 +19,8 @@ stlgen can't read the dataset's formula, so there is no tree to compare an answe
 |---|---|---|
 | not checkable | 106 (6.2%) | 0 (0.0%) |
 | - decimal bound | 45 | 0 |
-| - power (^) | 27 | 0 |
 | - bound with an expression | 27 | 0 |
+| - power (^) | 27 | 0 |
 | - F or G with both ends open | 8 | 0 |
 | - a name both a signal and a bound | 4 | 0 |
 
@@ -30,15 +30,15 @@ On every checkable description. equivalent: the same formula; renamed: the same 
 
 |  | set 1 | paraphrases |
 |---|---|---|
-| checked | 1603 | 1134 |
-| - equivalent | 334 (20.8%) | 624 (55.0%) |
-| - renamed | 155 (9.7%) | 312 (27.5%) |
-| - near | 76 (4.7%) | 127 (11.2%) |
-| - same_pattern | 114 (7.1%) | 13 (1.1%) |
-| - different | 905 (56.5%) | 54 (4.8%) |
-| - unparseable | 19 (1.2%) | 4 (0.4%) |
-| **match** | 565 (35.2%) | 1063 (93.7%) |
-| **no match: to the semantic check** | 1038 (64.8%) | 71 (6.3%) |
+| checked | 1606 | 1144 |
+| - equivalent | 323 (20.1%) | 620 (54.2%) |
+| - renamed | 155 (9.7%) | 309 (27.0%) |
+| - near | 86 (5.4%) | 139 (12.2%) |
+| - same_pattern | 116 (7.2%) | 15 (1.3%) |
+| - different | 907 (56.5%) | 55 (4.8%) |
+| - unparseable | 19 (1.2%) | 6 (0.5%) |
+| **match** | 564 (35.1%) | 1068 (93.4%) |
+| **no match: to the semantic check** | 1042 (64.9%) | 76 (6.6%) |
 
 ## 4. Semantic check (stlsat)
 
@@ -46,32 +46,32 @@ On the descriptions the syntactic check didn't match. stlsat says whether the an
 
 |  | set 1 | paraphrases |
 |---|---|---|
-| to check | 1038 | 71 |
-| not checkable by stlsat | 705 (67.9%) | 24 (33.8%) |
-| - a different number of atoms | 497 | 13 |
+| to check | 1042 | 76 |
+| not checkable by stlsat | 708 (67.9%) | 27 (35.5%) |
+| - a different number of atoms | 500 | 14 |
 | - a different number of parameters | 111 | 5 |
 | - a different number of signals | 113 | 2 |
-| - the answer can't be read (unparseable or empty) | 50 | 5 |
+| - the answer can't be read (unparseable or empty) | 50 | 7 |
 | - too many renamings to try | 11 | 0 |
 | - arithmetic beyond affine | 6 | 0 |
-| checked | 333 (32.1%) | 47 (66.2%) |
-| - equivalent | 7 (2.1%) | 11 (23.4%) |
-| - stronger | 121 (36.3%) | 16 (34.0%) |
-| - weaker | 77 (23.1%) | 12 (25.5%) |
-| - incomparable | 122 (36.6%) | 8 (17.0%) |
+| checked | 334 (32.1%) | 49 (64.5%) |
+| - equivalent | 8 (2.4%) | 12 (24.5%) |
+| - stronger | 121 (36.2%) | 17 (34.7%) |
+| - weaker | 77 (23.1%) | 11 (22.4%) |
+| - incomparable | 122 (36.5%) | 9 (18.4%) |
 | - unknown | 6 (1.8%) | 0 (0.0%) |
-| **match** (equivalent) | 7 | 11 |
-| **no match** | 1031 | 60 |
+| **match** (equivalent) | 8 | 12 |
+| **no match** | 1034 | 64 |
 
 Not in the count above: stlsat checks the answers at near too, already a match for the syntactic check, and finds most of them not equivalent (mostly < vs <=). The descriptions whose closest answer is near, by the best outcome of their near answers:
 
 |  | set 1 | paraphrases |
 |---|---|---|
-| near | 76 | 127 |
+| near | 86 | 139 |
 | - equivalent | 3 | 1 |
-| - stronger | 40 | 70 |
-| - weaker | 24 | 39 |
-| - incomparable | 7 | 13 |
+| - stronger | 44 | 74 |
+| - weaker | 28 | 44 |
+| - incomparable | 9 | 16 |
 | - unknown | 0 | 0 |
 | - sat_skipped | 2 | 4 |
 
@@ -81,18 +81,17 @@ How the candidates are split (src/dataset/sets.py, split). A fixed formula is th
 
 |  | set 1 | paraphrases |
 |---|---|---|
-| **in the dataset** | 572 (33.4%) | 1075 (94.6%) |
-| - syntactic match | 565 | 1063 |
-| - semantic match (stlsat only) | 7 | 11 |
-| - by hand only (kept with no match) | 0 | 1 |
-|   of the pairs in, read by hand: kept | 22 | 1 |
-|   of the pairs in, read by hand: fixed | 15 | 0 |
-| **out** | 1140 (66.6%) | 61 (5.4%) |
-| - dropped by hand | 3 | 2 |
-| - both miss | 1031 | 59 |
+| **in the dataset** | 572 (33.4%) | 1080 (94.4%) |
+| - syntactic match | 564 | 1068 |
+| - semantic match (stlsat only) | 8 | 12 |
+| - by hand only (kept with no match) | 0 | 0 |
+|   of the pairs in, read by hand: kept | 0 | 0 |
+|   of the pairs in, read by hand: fixed | 0 | 0 |
+| **out** | 1140 (66.6%) | 64 (5.6%) |
+| - both miss | 1034 | 64 |
 | - not checkable | 106 | 0 |
 
-The dataset: 572 set 1 + 1075 paraphrases = 1647 pairs.
+The dataset: 572 set 1 + 1080 paraphrases = 1652 pairs.
 
 ## Details
 
@@ -102,22 +101,22 @@ Share of the checkable descriptions whose formula each model matched (either che
 
 | Group | gemini-3.8-flash:off | gpt-6-luna:medium | Both | Neither |
 |---|---|---|---|---|
-| set 1 | 548 (34.2%) | 516 (32.2%) | 492 (30.7%) | 1031 (64.3%) |
-| paraphrases | 1042 (91.9%) | 1001 (88.3%) | 969 (85.4%) | 60 (5.3%) |
+| set 1 | 548 (34.1%) | 517 (32.2%) | 493 (30.7%) | 1034 (64.4%) |
+| paraphrases | 1048 (91.6%) | 1003 (87.7%) | 971 (84.9%) | 64 (5.6%) |
 
 ### Syntactic levels: gemini-3.8-flash:off
 
 | Group | equivalent | renamed | near | same_pattern | different | unparseable |
 |---|---|---|---|---|---|---|
-| set 1 | 323 (20.1%) | 149 (9.3%) | 70 (4.4%) | 109 (6.8%) | 919 (57.3%) | 33 (2.1%) |
-| paraphrases | 605 (53.4%) | 299 (26.4%) | 126 (11.1%) | 24 (2.1%) | 66 (5.8%) | 14 (1.2%) |
+| set 1 | 312 (19.4%) | 149 (9.3%) | 80 (5.0%) | 110 (6.8%) | 922 (57.4%) | 33 (2.1%) |
+| paraphrases | 600 (52.4%) | 297 (26.0%) | 137 (12.0%) | 26 (2.3%) | 68 (5.9%) | 16 (1.4%) |
 
 ### Syntactic levels: gpt-6-luna:medium
 
 | Group | equivalent | renamed | near | same_pattern | different | unparseable |
 |---|---|---|---|---|---|---|
-| set 1 | 307 (19.2%) | 139 (8.7%) | 63 (3.9%) | 101 (6.3%) | 941 (58.7%) | 52 (3.2%) |
-| paraphrases | 580 (51.1%) | 283 (25.0%) | 118 (10.4%) | 28 (2.5%) | 113 (10.0%) | 12 (1.1%) |
+| set 1 | 300 (18.7%) | 137 (8.5%) | 73 (4.5%) | 103 (6.4%) | 941 (58.6%) | 52 (3.2%) |
+| paraphrases | 581 (50.8%) | 279 (24.4%) | 125 (10.9%) | 28 (2.4%) | 116 (10.1%) | 15 (1.3%) |
 
 ### Near: what differs
 
@@ -125,9 +124,9 @@ Answers at level near, by the details they differ in (one answer may differ in t
 
 | Detail | gemini-3.8-flash:off | gpt-6-luna:medium |
 |---|---|---|
-| strict | 115 | 95 |
-| open_end | 61 | 67 |
-| outer_always | 33 | 35 |
+| strict | 125 | 101 |
+| open_end | 75 | 80 |
+| outer_always | 33 | 36 |
 
 ### stlsat per answer
 
@@ -135,24 +134,24 @@ Every answer at near, same_pattern or different, per model (given: the answers s
 
 | Group | Model | Given | equivalent | stronger | weaker | incomparable | unknown | sat_skipped |
 |---|---|---|---|---|---|---|---|---|
-| set 1 | gemini-3.8-flash:off | 1098 | 7 | 131 | 108 | 138 | 10 | 704 |
-| set 1 | gpt-6-luna:medium | 1105 | 9 | 141 | 97 | 137 | 4 | 717 |
-| paraphrases | gemini-3.8-flash:off | 216 | 13 | 91 | 56 | 27 | 0 | 29 |
-| paraphrases | gpt-6-luna:medium | 259 | 21 | 84 | 55 | 26 | 0 | 73 |
+| set 1 | gemini-3.8-flash:off | 1112 | 8 | 135 | 112 | 140 | 10 | 707 |
+| set 1 | gpt-6-luna:medium | 1117 | 9 | 145 | 101 | 139 | 4 | 719 |
+| paraphrases | gemini-3.8-flash:off | 231 | 15 | 95 | 59 | 32 | 0 | 30 |
+| paraphrases | gpt-6-luna:medium | 269 | 19 | 89 | 58 | 29 | 0 | 74 |
 
 Matches found only by stlsat (the answer's level is same_pattern or different), per model:
 
 | Group | gemini-3.8-flash:off | gpt-6-luna:medium |
 |---|---|---|
-| set 1 | 6 | 7 |
-| paraphrases | 12 | 20 |
+| set 1 | 7 | 7 |
+| paraphrases | 14 | 18 |
 
 Why stlsat skipped an answer (both models together, near answers included):
 
 | Reason | Answers |
 |---|---|
-| a different number of atoms | 1027 |
-| a different number of parameters | 257 |
+| a different number of atoms | 1033 |
+| a different number of parameters | 258 |
 | a different number of signals | 195 |
 | too many renamings to try | 31 |
 | arithmetic beyond affine | 13 |
@@ -186,10 +185,10 @@ The closest syntactic level of a paraphrase's two answers against that of its or
 
 | Paraphrase | Paraphrases |
 |---|---|
-| closer | 23 (2.0%) |
-| as close | 1016 (89.6%) |
-| farther | 95 (8.4%) |
-| original matched, paraphrase not | 60 (5.3%) |
+| closer | 30 (2.6%) |
+| as close | 1028 (89.9%) |
+| farther | 86 (7.5%) |
+| original matched, paraphrase not | 64 (5.6%) |
 
 ## To read
 
@@ -197,8 +196,8 @@ Sheets of `roundtrip.xlsx`:
 
 | Sheet | Descriptions | Why |
 |---|---|---|
-| set 1, both miss | 1031 | neither model wrote the formula back, so the pair is out: keep it when the description is enough after all, fix the formula when the description is right and the formula opaque (phi for a condition the description spells out) |
+| set 1, both miss | 1034 | neither model wrote the formula back, so the pair is out: keep it when the description is enough after all, fix the formula when the description is right and the formula opaque (phi for a condition the description spells out) |
 | set 1, not checkable | 106 | stlgen can't read the formula, so the pair is out: the column why not checkable says what it has that stlgen doesn't take, the models' formulas are there to compare by eye; keep it when the description is right, fix the formula into one stlgen reads (then it is checked) |
-| paraphrase loses it | 60 | the original's formula was matched, the paraphrase's not: it may lose something |
-| stlsat checked | 662 | the descriptions with at least one answer stlsat checked (not equivalent or renamed already, not skipped), both groups: its outcome in the columns sat |
-| all | 2843 | every description |
+| paraphrase loses it | 64 | the original's formula was matched, the paraphrase's not: it may lose something |
+| stlsat checked | 683 | the descriptions with at least one answer stlsat checked (not equivalent or renamed already, not skipped), both groups: its outcome in the columns sat |
+| all | 2856 | every description |
