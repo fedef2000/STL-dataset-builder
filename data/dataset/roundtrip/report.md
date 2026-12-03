@@ -18,8 +18,8 @@ stlgen can't read the dataset's formula, so there is no tree to compare an answe
 |---|---|---|
 | not checkable | 106 (6.2%) | 0 (0.0%) |
 | - decimal bound | 45 | 0 |
-| - power (^) | 27 | 0 |
 | - bound with an expression | 27 | 0 |
+| - power (^) | 27 | 0 |
 | - F or G with both ends open | 8 | 0 |
 | - a name both a signal and a bound | 4 | 0 |
 
@@ -69,19 +69,19 @@ On the descriptions the syntactic check found different. stlsat says whether the
 |  | set 1 | paraphrases |
 |---|---|---|
 | to check | 1023 | 233 |
-| not checkable by stlsat | 689 (67.4%) | 81 (34.8%) |
-| - a different number of atoms | 500 | 68 |
+| not checkable by stlsat | 684 (66.9%) | 81 (34.8%) |
+| - a different number of atoms | 499 | 68 |
 | - a different number of parameters | 111 | 14 |
 | - a different number of signals | 113 | 6 |
 | - the answer can't be read (unparseable or empty) | 31 | 5 |
-| - too many renamings to try | 11 | 0 |
+| - too many renamings to try | 6 | 0 |
 | - arithmetic beyond affine | 6 | 0 |
-| checked | 334 (32.6%) | 152 (65.2%) |
+| checked | 339 (33.1%) | 152 (65.2%) |
 | - equivalent | 8 (2.4%) | 35 (23.0%) |
-| - generated implies original | 120 (35.9%) | 44 (28.9%) |
-| - original implies generated | 76 (22.8%) | 37 (24.3%) |
-| - incomparable | 122 (36.5%) | 36 (23.7%) |
-| - unknown | 8 (2.4%) | 0 (0.0%) |
+| - generated implies original | 123 (36.3%) | 44 (28.9%) |
+| - original implies generated | 76 (22.4%) | 37 (24.3%) |
+| - incomparable | 126 (37.2%) | 36 (23.7%) |
+| - unknown | 6 (1.8%) | 0 (0.0%) |
 | **match** (equivalent) | 8 | 35 |
 | **no match** | 1015 | 198 |
 
@@ -109,5 +109,5 @@ Sheets of `roundtrip.xlsx`:
 | set 1, both miss | 1034 | neither model wrote the formula back, so the pair is out |
 | set 1, not checkable | 106 | stlgen can't read the formula, so the pair is out: the column why not checkable says what it has that stlgen doesn't take, the models' formulas are there to compare by eye |
 | paraphrase loses it | 212 | the original's formula was matched, the paraphrase's not: it may lose something |
-| stlsat checked | 687 | the descriptions with at least one answer stlsat checked (not equivalent or renamed already, not skipped), both groups: its outcome in the columns sat |
+| stlsat checked | 693 | the descriptions with at least one answer stlsat checked (not equivalent or renamed already, not skipped), both groups: its outcome in the columns sat |
 | all | 5144 | every description |
