@@ -15,13 +15,28 @@ class StlgenError(Exception):
     """stlgen is missing, too old (no `parse` command), or failed on the whole file."""
 
 
+MAX_INPUT_BYTES = 900_000   # stlgen parse refuses an input file over 1 MiB: larger inputs are parsed in chunks
+
+
 def parse_many(texts: dict[str, str], binary: Path = STLGEN_BIN, timeout: int = 600) -> dict[str, dict]:
     """
     {id: formula text} -> {id: {"ok": True, "ast": ..., "stl": ...} or {"ok": False, "error": ...}}; ids are strings.
-    "stl" is the formula as stlgen prints it (decimals as fractions, X as F[1,1]).
+    "stl" is the formula as stlgen prints it (decimals as fractions, X as F[1,1]). Inputs above MAX_INPUT_BYTES are
+    split into several calls.
     """
     if not texts:
         return {}
+    out, chunk, size = {}, {}, 0
+    for i, t in texts.items():
+        n = len((json.dumps({"id": i, "stl": t}) + "\n").encode("utf-8"))
+        if chunk and size + n > MAX_INPUT_BYTES:
+            out |= _parse_chunk(chunk, binary, timeout)
+            chunk, size = {}, 0
+        chunk[i], size = t, size + n
+    return out | _parse_chunk(chunk, binary, timeout)
+
+
+def _parse_chunk(texts: dict[str, str], binary: Path, timeout: int) -> dict[str, dict]:
     binary = Path(binary)
     if not binary.is_file():
         raise StlgenError(f"stlgen not found at {binary} (set STLGEN_BIN or build it: cargo build --release)")

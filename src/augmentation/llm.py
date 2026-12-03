@@ -19,6 +19,8 @@ AUGMENT_DIR = PROCESSED_DIR / "augmentation"
 GENERATOR = "anthropic/claude-sonnet-5.5:off"
 K = 2   # paraphrases per description
 LLM_ANSWERS = AUGMENT_DIR / "llm_answers.jsonl"
+MORE_K = 4   # second round: paraphrases A3.. written after the first K, seeing them (0: no second round)
+MORE_ANSWERS = AUGMENT_DIR / "llm_more_answers.jsonl"
 MAX_OUTPUT_TOKENS = 4000
 
 SYSTEM_PROMPT = """\
@@ -47,6 +49,10 @@ said ("within", "no later than", "before ... has passed"), or the way a conditio
 Answer in JSON only: {{"paraphrases": [...]}} with exactly {k} strings.
 """
 
+MORE_RULE = """
+The description already has the paraphrases listed under "Existing paraphrases": each of your {k} new paraphrases \
+must also differ from every one of them in its sentence structure, not only in single words. Don't repeat them."""
+
 ANSWER_SCHEMA = {
     "type": "object",
     "properties": {"paraphrases": {"type": "array", "items": {"type": "string"}}},
@@ -62,6 +68,17 @@ def build_messages(description: str, formula: str, variables: dict[str, str] | N
         user += "Variable meanings (from the paper):\n" + "".join(f"- {name}: {meaning}\n" for name, meaning in variables.items()) + "\n"
     user += f"Description:\n{description}\n"
     return [{"role": "system", "content": SYSTEM_PROMPT.format(k=k)}, {"role": "user", "content": user}]
+
+
+def build_more_messages(description: str, formula: str, variables: dict[str, str] | None, existing: list[str],
+                        k: int = MORE_K) -> list[dict]:
+    """The messages of a second-round call: those of the first round with the existing paraphrases, which the new
+    ones must differ from (MORE_RULE)."""
+    messages = build_messages(description, formula, variables, k)
+    messages[0]["content"] = messages[0]["content"].replace(
+        "\nAnswer in JSON only", MORE_RULE.format(k=k) + "\n\nAnswer in JSON only")
+    messages[1]["content"] += "\nExisting paraphrases:\n" + "".join(f"- {t}\n" for t in existing)
+    return messages
 
 
 def check_answer(text: str, k: int) -> tuple[list[str] | None, list[str]]:
@@ -129,12 +146,25 @@ def items_for(sample: list[dict], records: dict, k: int = K) -> list[dict]:
     return items
 
 
-def read_answers() -> dict[tuple, dict]:
+def more_items_for(sample: list[dict], records: dict, existing: dict[str, list[str]], k: int = MORE_K) -> list[dict]:
+    """One second-round call per description that has its first-round paraphrases (`existing`, by id)."""
+    items = []
+    for row in sample:
+        if row["id"] not in existing:
+            continue
+        record = records[row["formula_id"]]
+        messages = build_more_messages(row["nl"], record["normalized"], record.get("variables"), existing[row["id"]], k)
+        items.append({"id": row["id"], "messages": messages, "key": item_key(messages), "k": k})
+    return items
+
+
+def read_answers(path=None) -> dict[tuple, dict]:
     """(model, reasoning, id) -> the last usable answer; a failed one only if there is no other."""
+    path = path or LLM_ANSWERS
     rows = {}
-    if not LLM_ANSWERS.exists():
+    if not path.exists():
         return rows
-    for line in open(LLM_ANSWERS, encoding="utf-8"):
+    for line in open(path, encoding="utf-8"):
         try:
             row = json.loads(line)
         except ValueError:
@@ -150,9 +180,11 @@ def usable(row: dict | None, item: dict) -> bool:
     return bool(row and row.get("paraphrases") and row["key"] == item["key"])
 
 
-def generate(items: list[dict], model: str, reasoning: str, workers: int = 8, budget: float = 2.0) -> dict:
-    """The calls not stored yet, each answer appended as it arrives; no new call once `budget` is spent. Returns the answers."""
-    stored = read_answers()
+def generate(items: list[dict], model: str, reasoning: str, workers: int = 8, budget: float = 2.0, path=None) -> dict:
+    """The calls not stored yet, each answer appended to `path` (LLM_ANSWERS) as it arrives; no new call once `budget`
+    is spent. Returns the answers."""
+    path = path or LLM_ANSWERS
+    stored = read_answers(path)
     todo = [i for i in items if not usable(stored.get((model, reasoning, i["id"])), i)]
     print(f"{len(items)} calls | {len(items) - len(todo)} already stored | {len(todo)} to make")
     if not todo:
@@ -168,8 +200,8 @@ def generate(items: list[dict], model: str, reasoning: str, workers: int = 8, bu
         except ExtractionError as exc:
             return {**row, "error": str(exc), "paraphrases": None}
 
-    LLM_ANSWERS.parent.mkdir(parents=True, exist_ok=True)
-    with open(LLM_ANSWERS, "a", encoding="utf-8") as out, ThreadPoolExecutor(max_workers=workers) as pool:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as out, ThreadPoolExecutor(max_workers=workers) as pool:
         for n, future in enumerate(as_completed([pool.submit(call, i) for i in todo]), 1):
             row = future.result()
             if row is None:
@@ -185,27 +217,33 @@ def generate(items: list[dict], model: str, reasoning: str, workers: int = 8, bu
             if spent[0] >= budget and not stop.is_set():
                 stop.set()
                 print(f"   Budget of ${budget:g} reached: no new call is started. Run again to continue.")
-    return read_answers()
+    return read_answers(path)
 
 
-def augmented_pairs(rows: list[dict], items: list[dict], stored: dict, model: str, reasoning: str, used: str) -> list[dict]:
+def augmented_pairs(rows: list[dict], items: list[dict], stored: dict, model: str, reasoning: str, used: str,
+                    more_items: list[dict] = (), more_stored: dict | None = None) -> list[dict]:
     """
     The candidate lines of the paraphrases: each the pair it paraphrases with the paraphrase as `nl`, id
     "<original id>:A<n>" and `augmented_from` the original id. What belongs only to the original is emptied:
     `roundtrip` (step 8 checks the paraphrase itself), `original_nl` (the paper's text), the decision taken by hand on
     the original (`manual`). `augmentation` tells how it was made and lists the numbers and symbols of the original it
-    misses (missing_symbols). A paraphrase identical to the original or to an earlier one of the same description is
-    left out.
+    misses (missing_symbols). The second round's paraphrases (more_items, answers in more_stored) follow the first
+    K: A<K+1>... A paraphrase identical to the original or to an earlier one of the same description is left out.
     """
     by_id = {i["id"]: i for i in items}
+    more_by_id = {i["id"]: i for i in more_items}
     out = []
     for row in rows:
         answer = stored.get((model, reasoning, row["id"]))
         if not usable(answer, by_id[row["id"]]):
             continue
+        texts = list(answer["paraphrases"])
+        more = (more_stored or {}).get((model, reasoning, row["id"]))
+        if row["id"] in more_by_id and usable(more, more_by_id[row["id"]]):
+            texts += more["paraphrases"]
         seen = {row["nl"]}
         base = {k: v for k, v in row.items() if k != "manual"}
-        for n, text in enumerate(answer["paraphrases"], 1):
+        for n, text in enumerate(texts, 1):
             if text in seen:
                 continue
             seen.add(text)

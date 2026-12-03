@@ -12,9 +12,9 @@ A modular, resumable pipeline that builds a dataset of **(Natural Language Requi
 | 6 | `06_normalize_formulas.py` | Normalizes every formula into the STL syntax of `stl-nl`: the unpaired ones as its input, the paired ones (and their descriptions) for fine-tuning | `data/normalized/` |
 | 7 | `07_build_sets.py` | Builds the three sets of the dataset: every paper description as a candidate of set 1, sets 2 and 3 from the runs of `stl-nl` (no model called) | `data/dataset/` |
 | 8 | `08_roundtrip.py` | Round-trip check, the filter of the dataset: two models write the formula from each description alone; a comparator (syntax, then stlsat for meaning) says whether it is the dataset's. A candidate is kept when one model writes it back, or by hand | `data/processed/roundtrip/`, `data/dataset/roundtrip/`, `data/dataset/set_1/` |
-| 9 | `09_augment_dataset.py` | Augments set 1: a model writes two paraphrases of each pair in the dataset, keeping its numbers, symbols and meaning; step 8 then checks them | `data/processed/augmentation/`, `data/dataset/set_1/augmented/` |
+| 9 | `09_augment_dataset.py` | Augments set 1: a model writes six paraphrases of each pair in the dataset (two, then four more), keeping its numbers, symbols and meaning; step 8 then checks them | `data/processed/augmentation/`, `data/dataset/set_1/augmented/` |
 
-**Current state:** steps 1-9 are implemented; they run in the order 7, 8, 9 and 8 again (which checks the paraphrases of step 9). Set 1: 572 of its 1,712 descriptions are in the dataset, all of them because a model wrote back their formula (no decision by hand: those taken until 2026-12-02 are archived, see Decisions by hand), with 1,080 paraphrases: 1,652 pairs. Sets 2 and 3 are not filtered yet: they wait for a new run of `stl-nl`. The analysis of the dataset is in `data/dataset/analysis.md`, the round trip's report in `data/dataset/roundtrip/report.md`. The corpus, the extracted and normalized formulas and the dataset are tracked in git (`data/corpus.json`, `data/extracted/`, `data/normalized/`, `data/dataset/`); the downloaded papers and the answers of the models are not (`data/raw/`, `data/processed/`).
+**Current state:** steps 1-9 are implemented; they run in the order 7, 8, 9 and 8 again (which checks the paraphrases of step 9). Set 1: 572 of its 1,712 descriptions are in the dataset, all of them because a model wrote back their formula (no decision by hand: those taken until 2026-12-02 are archived, see Decisions by hand), with 3,220 paraphrases (six written per pair, 212 out after the round trip): 3,792 pairs. Sets 2 and 3 are not filtered yet: they wait for a new run of `stl-nl`. The analysis of the dataset is in `data/dataset/analysis.md`, the round trip's report in `data/dataset/roundtrip/report.md`. The corpus, the extracted and normalized formulas and the dataset are tracked in git (`data/corpus.json`, `data/extracted/`, `data/normalized/`, `data/dataset/`); the downloaded papers and the answers of the models are not (`data/raw/`, `data/processed/`).
 
 ---
 
@@ -54,7 +54,7 @@ STL_dataset_builder/
 │   │   │   ├── pairs1.xlsx            # Step 8: the two files as sheets, to check them by eye
 │   │   │   ├── manual.jsonl           # Decisions by hand (keep, fix the formula, drop): fix applied by step 7, keep and drop by step 8 (empty since 2026-12-02)
 │   │   │   └── augmented/             # The paraphrases of the pairs
-│   │   │       ├── candidates.jsonl   # Step 9: two paraphrases of each pair, each linked to its original (augmented_from)
+│   │   │       ├── candidates.jsonl   # Step 9: six paraphrases of each pair, each linked to its original (augmented_from)
 │   │   │       ├── pairs.jsonl        # Step 8: the paraphrases in the dataset
 │   │   │       └── dropped.jsonl      # Step 8: the paraphrases out of it, with the reason
 │   │   ├── set_2/                     # Formula from the papers, description written by stl-nl
@@ -75,7 +75,7 @@ STL_dataset_builder/
 │       ├── benchmark/                 # The answers and reports of the model benchmark
 │       ├── judgments/                 # The answers of the judge step 7 had until 2026-11-25 (no longer used)
 │       ├── roundtrip/                 # Step 8: the models' formulas (answers.jsonl); trial.md to read the trial
-│       ├── augmentation/              # Step 9: the model's paraphrases (llm_answers.jsonl); the TextAttack trial's files
+│       ├── augmentation/              # Step 9: the model's paraphrases (llm_answers.jsonl, llm_more_answers.jsonl); the TextAttack trial's files
 │       ├── eval_set.json              # Hand-labelled (requirement, formula) pairs, with domain and variable meanings, for evaluating the extraction
 │       └── eval_set.md                # The same set, readable, with rendered formulas
 │
@@ -811,7 +811,7 @@ python scripts/08_roundtrip.py                      # the round trip of those pa
 
 ### Step 9: Augment the Dataset
 
-Adds paraphrases of the descriptions of set 1, so that a model trained on the dataset sees each formula said in more than one way. A model (`claude-sonnet-5.5`) writes two paraphrases of each pair of `data/dataset/set_1/pairs.jsonl` (those in the dataset after step 8), in one call: it reads the description, the formula as step 6 normalizes it and the meanings of its variables, so that it knows what must not change. The prompt (`SYSTEM_PROMPT` in `src/augmentation/llm.py`) asks it to:
+Adds paraphrases of the descriptions of set 1, so that a model trained on the dataset sees each formula said in more than one way. A model (`claude-sonnet-5.5`) writes two paraphrases of each pair of `data/dataset/set_1/pairs.jsonl` (those in the dataset after step 8), in one call (A1, A2), and then, in a second call, four more (A3 to A6, `MORE_K`), seeing the first two so that the new ones differ from them too (`MORE_RULE`). In both calls it reads the description, the formula as step 6 normalizes it and the meanings of its variables, so that it knows what must not change. The prompt (`SYSTEM_PROMPT` in `src/augmentation/llm.py`) asks it to:
 
 * keep every number and symbol as written (a unit may be written in full), and the same signals, quantities, objects and regions (reworded at most);
 * keep the temporal and logical meaning with its strength ("less than" must not become "at most");
@@ -830,7 +830,7 @@ The paraphrases are **candidates**, checked by the round trip of step 8 like set
 
 **How it was chosen.** On 30 descriptions, TextAttack's augmenters (WordNet and embedding synonyms, EDA, back-translation through Spanish) were tried first, with the words that carry the formula frozen: read by hand, most of their paraphrases are broken English (synonyms of the wrong sense, a signal renamed), and those that aren't differ from the original by a word or two. The model above gave natural English that differs from the original far more (word difference 0.54, against 0.08 for TextAttack's word methods and 0.22 for back-translation). The TextAttack trial, with its report, is kept in `archive/textattack_trial/`.
 
-Each answer of the model is appended to `data/processed/augmentation/llm_answers.jsonl` as it arrives, so an interrupted run continues where it stopped, and the candidates are written again from the stored answers without calls; an answer is asked again only when what the model reads changes (prompt, formula, description, variable meanings).
+Each answer of the model is appended to `data/processed/augmentation/llm_answers.jsonl` (first round) or `llm_more_answers.jsonl` (second round) as it arrives, so an interrupted run continues where it stopped, and the candidates are written again from the stored answers without calls; an answer is asked again only when what the model reads changes (prompt, formula, description, variable meanings).
 
 Each paraphrase is the row of its original (see step 7) with:
 
@@ -843,7 +843,9 @@ Each paraphrase is the row of its original (see step 7) with:
 | `roundtrip` | As for set 1 (step 8); `null` in the candidates |
 | `original_nl` | `null`: the paraphrase is not in the paper |
 
-A paraphrase identical to its original or to the other paraphrase is left out.
+A paraphrase identical to its original or to an earlier paraphrase of the same description is left out.
+
+**The second round** (2026-12-03). A trial on 40 pairs (chosen by length of the description, many short ones) checked that four more paraphrases don't repeat the first ones: no exact duplicate, 2 of 160 near duplicates (word difference below 0.25 from an earlier text of the pair, both of long descriptions), no loss of variety from A3 to A6; the round trip matched 89% of them, against 95% of A1 and A2 of the same pairs (4 of the misses from one pair whose description doesn't name the condition). Cost of the whole second round: $2.29 for the paraphrases, $3.79 for their round trip. Result: A3 to A6 pass the round trip as often as A1 and A2 (93-94% each), 3,220 paraphrases in the dataset (2,140 of them new), 212 out.
 
 | Flag | What it does |
 |---|---|

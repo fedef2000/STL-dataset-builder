@@ -195,7 +195,7 @@ def write_analysis(folder: Path) -> Path:
     with_par = [s for s in present if augmented[s]["pairs"] or augmented[s]["dropped"]]
     if with_par:
         out += ["", "## Paraphrases", "",
-                "Step 9: a model writes two paraphrases of each pair of set 1 in the dataset, keeping its numbers, "
+                "Step 9: a model writes six paraphrases of each pair of set 1 in the dataset (two, then four more), keeping its numbers, "
                 "symbols and meaning; the round trip of step 8 keeps those a model writes back into the formula, as for "
                 "set 1. Missing a symbol: the paraphrases in the dataset that lack a number or symbol of their "
                 "original. Word difference: how different the words of a paraphrase are from its original's, 0 (the "
