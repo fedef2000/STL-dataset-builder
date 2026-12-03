@@ -6,9 +6,9 @@ How the round trip filters the candidates, step by step. Each description is giv
 
 |  | set 1 | paraphrases |
 |---|---|---|
-| candidates (descriptions) | 1712 | 1144 |
+| candidates (descriptions) | 1712 | 3432 |
 | their formulas | 1607 | 558 |
-| given to the models | 1712 | 1144 |
+| given to the models | 1712 | 3432 |
 
 ## 2. Not checkable at all
 
@@ -29,14 +29,14 @@ On every checkable description. equivalent: the same formula; renamed: the same 
 
 |  | set 1 | paraphrases |
 |---|---|---|
-| checked | 1606 | 1144 |
-| - equivalent | 323 (20.1%) | 620 (54.2%) |
-| - renamed | 155 (9.7%) | 309 (27.0%) |
-| - near | 86 (5.4%) | 139 (12.2%) |
-| - different | 1023 (63.7%) | 70 (6.1%) |
-| - unparseable | 19 (1.2%) | 6 (0.5%) |
-| **match** | 564 (35.1%) | 1068 (93.4%) |
-| **no match: to the semantic check** | 1023 (63.7%) | 70 (6.1%) |
+| checked | 1606 | 3432 |
+| - equivalent | 323 (20.1%) | 1835 (53.5%) |
+| - renamed | 155 (9.7%) | 921 (26.8%) |
+| - near | 86 (5.4%) | 429 (12.5%) |
+| - different | 1023 (63.7%) | 233 (6.8%) |
+| - unparseable | 19 (1.2%) | 14 (0.4%) |
+| **match** | 564 (35.1%) | 3185 (92.8%) |
+| **no match: to the semantic check** | 1023 (63.7%) | 233 (6.8%) |
 
 Equivalent: both formulas are brought to one standard form (compare.py: -> and negations rewritten, && and || flattened and sorted, G split over && and F over ||, a comparison as one polynomial against 0, divided by its largest coefficient), which is then compared as text:
 
@@ -68,22 +68,22 @@ On the descriptions the syntactic check found different. stlsat says whether the
 
 |  | set 1 | paraphrases |
 |---|---|---|
-| to check | 1023 | 70 |
-| not checkable by stlsat | 689 (67.4%) | 21 (30.0%) |
-| - a different number of atoms | 500 | 14 |
-| - a different number of parameters | 111 | 5 |
-| - a different number of signals | 113 | 2 |
-| - the answer can't be read (unparseable or empty) | 31 | 1 |
+| to check | 1023 | 233 |
+| not checkable by stlsat | 689 (67.4%) | 81 (34.8%) |
+| - a different number of atoms | 500 | 68 |
+| - a different number of parameters | 111 | 14 |
+| - a different number of signals | 113 | 6 |
+| - the answer can't be read (unparseable or empty) | 31 | 5 |
 | - too many renamings to try | 11 | 0 |
 | - arithmetic beyond affine | 6 | 0 |
-| checked | 334 (32.6%) | 49 (70.0%) |
-| - equivalent | 8 (2.4%) | 12 (24.5%) |
-| - generated implies original | 121 (36.2%) | 17 (34.7%) |
-| - original implies generated | 77 (23.1%) | 11 (22.4%) |
-| - incomparable | 122 (36.5%) | 9 (18.4%) |
-| - unknown | 6 (1.8%) | 0 (0.0%) |
-| **match** (equivalent) | 8 | 12 |
-| **no match** | 1015 | 58 |
+| checked | 334 (32.6%) | 152 (65.2%) |
+| - equivalent | 8 (2.4%) | 35 (23.0%) |
+| - generated implies original | 120 (35.9%) | 44 (28.9%) |
+| - original implies generated | 76 (22.8%) | 37 (24.3%) |
+| - incomparable | 122 (36.5%) | 36 (23.7%) |
+| - unknown | 8 (2.4%) | 0 (0.0%) |
+| **match** (equivalent) | 8 | 35 |
+| **no match** | 1015 | 198 |
 
 ## 5. The dataset
 
@@ -91,14 +91,14 @@ How the candidates are split (src/dataset/sets.py, split).
 
 |  | set 1 | paraphrases |
 |---|---|---|
-| **in the dataset** | 572 (33.4%) | 1080 (94.4%) |
-| - syntactic match | 564 | 1068 |
-| - semantic match (stlsat only) | 8 | 12 |
-| **out** | 1140 (66.6%) | 64 (5.6%) |
-| - both miss | 1034 | 64 |
+| **in the dataset** | 572 (33.4%) | 3220 (93.8%) |
+| - syntactic match | 564 | 3185 |
+| - semantic match (stlsat only) | 8 | 35 |
+| **out** | 1140 (66.6%) | 212 (6.2%) |
+| - both miss | 1034 | 212 |
 | - not checkable | 106 | 0 |
 
-The dataset: 572 set 1 + 1080 paraphrases = 1652 pairs.
+The dataset: 572 set 1 + 3220 paraphrases = 3792 pairs.
 
 ## To read
 
@@ -108,6 +108,6 @@ Sheets of `roundtrip.xlsx`:
 |---|---|---|
 | set 1, both miss | 1034 | neither model wrote the formula back, so the pair is out |
 | set 1, not checkable | 106 | stlgen can't read the formula, so the pair is out: the column why not checkable says what it has that stlgen doesn't take, the models' formulas are there to compare by eye |
-| paraphrase loses it | 64 | the original's formula was matched, the paraphrase's not: it may lose something |
-| stlsat checked | 476 | the descriptions with at least one answer stlsat checked (not equivalent or renamed already, not skipped), both groups: its outcome in the columns sat |
-| all | 2856 | every description |
+| paraphrase loses it | 212 | the original's formula was matched, the paraphrase's not: it may lose something |
+| stlsat checked | 687 | the descriptions with at least one answer stlsat checked (not equivalent or renamed already, not skipped), both groups: its outcome in the columns sat |
+| all | 5144 | every description |
