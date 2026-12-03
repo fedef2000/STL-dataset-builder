@@ -55,6 +55,22 @@ def test_renamings_likeliest_first():
     assert {k[1]: v[1] for k, v in first.items()} == {"v": "speed", "t": "temp"}
 
 
+def test_shared_names_keep_their_place():
+    # the model swapped two of the reference's names: no renaming may move them back
+    result = check("G[0,10] (door -> F[0,3] alarm)", "G[0,10] (alarm -> F[0,3] door)")
+    assert result["sat"] == "incomparable" and result["sat_mapping"] == {}
+    r, c = trees("(x > 1) && (y > 2) && (p || q)", "(x > 1) && (s > 2) && (q || u)")
+    for way in sat.renamings(r, c):
+        assert way[("var", "x")] == ("var", "x") and way[("atom", "q")] == ("atom", "q")
+
+
+def test_shared_names_are_not_counted():
+    # five signals, four of them shared: one way to try, not 5! = 120
+    result = check("F[0,5] F[0,3] ((x1 > 1) && (x2 > 2) && (x3 > 3) && (x4 > 4) && (x5 > 5))",
+                   "F[0,8] ((x1 > 1) && (x2 > 2) && (x3 > 3) && (x4 > 4) && (y > 5))")
+    assert result["sat"] == "equivalent" and result["sat_mapping"] == {"y": "x5"}
+
+
 @pytest.mark.parametrize("reference, candidate, reason", [
     ("G[0,T] p", "G[0,5] p", "a different number of parameters"),
     ("G[0,5] p", "G[0,T] p", "a different number of parameters"),

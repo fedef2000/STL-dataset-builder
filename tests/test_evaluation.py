@@ -71,10 +71,13 @@ def test_not_equivalent(reference, candidate):
     assert level(reference, candidate) not in ("equivalent", "renamed")
 
 
-def test_swapped_operands_are_a_renaming():
-    # ... unless nothing else tells a from b: then swapping the names gives the other formula
-    assert level("a U[0,3] b", "b U[0,3] a") == "renamed"
-    assert level("x > y", "y > x") == "renamed"
+def test_swapped_operands_are_a_swap():
+    # ... and swapping the names would give the other formula, but names in both formulas keep their place
+    for reference, candidate, names in (("a U[0,3] b", "b U[0,3] a", ["a", "b"]), ("x > y", "y > x", ["x", "y"])):
+        result = check(reference, candidate)
+        assert result["level"] == "different" and result["swapped"] == names
+    # with names of its own, nothing tells a swap from a renaming
+    assert level("a U[0,3] b", "c U[0,3] d") == "renamed"
 
 
 # ---------------------------------------------------------------- renamed
@@ -94,10 +97,25 @@ def test_renamed_parameter():
     assert result["level"] == "renamed" and result["mapping"] == {"T_max": "T"}
 
 
-def test_renamed_accepts_swapped_names():
-    # names the description gave, swapped: renamed, not equivalent (hence the two outcomes)
+def test_swapped_names_are_different():
+    # names the description gave, swapped (decided on 2026-12-03; until then renamed): different, with the swap
     result = check("(x_3 <= 10) && (x_4 >= 5)", "(x_4 <= 10) && (x_3 >= 5)")
-    assert result["level"] == "renamed" and result["mapping"] == {"x_4": "x_3", "x_3": "x_4"}
+    assert result["level"] == "different" and result["swapped"] == ["x_3", "x_4"] and result["mapping"] == {}
+    result = check("G[0,10] (door -> F[0,3] alarm)", "G[0,10] (alarm -> F[0,3] door)")
+    assert result["level"] == "different" and result["swapped"] == ["alarm", "door"]
+
+
+def test_swapped_with_near():
+    result = check("(x > 5) && (y < 3)", "(y >= 5) && (x < 3)")
+    assert result["level"] == "different" and result["swapped"] == ["x", "y"]
+
+
+def test_shared_names_keep_their_place():
+    # a shared name stays even where another renaming would do as well (|a - b| = |b - a|)
+    result = check("F[0,H] (|p_k - g| <= d_goal)", "F[0,horizon] (|ego - g| <= d_goal)")
+    assert result["level"] == "renamed" and result["mapping"] == {"ego": "p_k", "horizon": "H"}
+    result = check("G[0,10] (door -> F[0,3] alarm)", "G[0,10] (door -> F[0,3] siren)")
+    assert result["level"] == "renamed" and result["mapping"] == {"siren": "alarm"} and result["swapped"] == []
 
 
 def test_renaming_keeps_kinds_apart():

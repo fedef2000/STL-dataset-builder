@@ -481,6 +481,8 @@ def details(verdict: dict) -> str:
         parts.append("differs in: " + ", ".join(verdict["near"]))
     if verdict.get("mapping"):
         parts.append("renamed: " + ", ".join(f"{a} -> {b}" for a, b in verdict["mapping"].items()))
+    if verdict.get("swapped"):
+        parts.append("swapped: " + ", ".join(verdict["swapped"]) + " (the same only if moved)")
     if verdict["level"] == "different":
         parts.append(f"bounds {'equal' if verdict['bounds_equal'] else 'differ'}, "
                      f"conditions {'equal' if verdict['leaves_equal'] else 'differ'}")

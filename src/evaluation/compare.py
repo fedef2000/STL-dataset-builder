@@ -9,7 +9,8 @@ holds:
                    strict          < vs <=, > vs >=
                    open_end        an open vs a closed end of an interval, [0,3) vs [0,3]
                    outer_always    G[0,inf] around the whole formula, or around some of its top-level conjuncts
-    different      anything else, with two flags:
+    different      anything else, with three flags:
+                   swapped         the shared names that a renaming would have to move (below), else []
                    bounds_equal    the same time intervals (as a multiset, parameters renamed)
                    leaves_equal    the same conditions: relations, atoms, true/false (as a multiset, names renamed)
 
@@ -32,6 +33,12 @@ renaming when those texts are equal. Past MAX_ORDERS orders one order is used ("
 might then be missed (on the dataset's formulas, never: at most 5 names share a role). Atoms, real-valued signals and
 parameters are kept apart: an atom never becomes a signal or a parameter. In arithmetic, signals are kept apart by
 identity whatever their names, so that writing every other name as its kind doesn't merge x - y into 0.
+
+Shared names (decided on 2026-12-03): a name in both formulas, of the same kind, keeps its place; only the others are
+renamed. Without it, a model that swaps two of the reference's names (door -> F alarm against alarm -> F door,
+x > 5 && y < 3 against y > 5 && x < 3) would be renamed. Such an answer is different, with the names that would
+have had to move in `swapped`. A swap between names the model made up (door_open, alarm_on) can't be told from a
+renaming: the mapping, shown in the review sheets, is the only trace.
 """
 from fractions import Fraction
 from itertools import combinations, permutations, product
@@ -396,15 +403,16 @@ def _roles(names: list, render) -> dict:
 _CACHE: dict = {}
 
 
-def _any_names(tree: tuple, render, key=None) -> tuple[str, list, bool]:
+def _any_names(tree: tuple, render, key=None, fixed=frozenset()) -> tuple[str, list, bool]:
     """
     (text shared by every renaming of the formula, its names in the order their placeholders first appear, exact).
     `render(name)` writes the formula with the names that `name((kind, name))` gives. `key`: when given, the answer is
-    kept and given again for the same key (the dataset's formula is compared with many candidates).
+    kept and given again for the same key (the dataset's formula is compared with many candidates). `fixed`: names
+    that keep their own (render writes them so): not renamed, so given no placeholder.
     """
     if key is not None and key in _CACHE:
         return _CACHE[key]
-    names = sorted(identifiers(tree))
+    names = sorted(identifiers(tree) - fixed)
     roles = _roles(names, render)
     groups = {}
     for i in names:
@@ -444,50 +452,62 @@ def compare(reference: dict | None, candidate: dict | None) -> dict:
     """
     The level of `candidate` (a formula written from the description) against `reference` (the dataset's formula),
     both stlgen trees; None for a formula stlgen couldn't parse.
-    -> {"level", "renamed", "mapping", "near", "bounds_equal", "leaves_equal", "exact"}:
+    -> {"level", "renamed", "mapping", "near", "swapped", "bounds_equal", "leaves_equal", "exact"}:
     renamed: whether names had to be renamed (equivalent: False; renamed: True; near: either);
     mapping: {candidate's name: reference's name} for every name that differs;
-    near: the details that differ (level near); bounds_equal, leaves_equal: for different;
+    near: the details that differ (level near);
+    swapped: for different, the shared names a renaming would have to move to make the formulas the same (renamed
+    or near), else []: the model gave one of the reference's names to something else (door -> F alarm against
+    alarm -> F door); bounds_equal, leaves_equal: for different;
     exact: False if a renaming couldn't be tried in every order.
     """
-    result = {"level": None, "renamed": None, "mapping": {}, "near": [], "bounds_equal": None,
+    result = {"level": None, "renamed": None, "mapping": {}, "near": [], "swapped": [], "bounds_equal": None,
               "leaves_equal": None, "exact": True}
     if reference is None:
         return result | {"level": "not_checkable"}
     if candidate is None:
         return result | {"level": "unparseable"}
     ours, theirs = nnf(reference), nnf(candidate)
+    shared = frozenset(identifiers(ours) & identifiers(theirs))   # same name, same kind: kept where they are
 
-    def form_text(tree, options):
-        return lambda name: repr(standard_form(tree, name, options))
+    def form_text(tree, options, fixed):
+        return lambda name: repr(standard_form(tree, lambda i: i[1] if i in fixed else name(i), options))
 
-    def matched(options):
-        """(same with the same names, same up to renaming, mapping, exact) under these options."""
-        render_o, render_t = form_text(ours, options), form_text(theirs, options)
+    def matched(options, fixed):
+        """(same with the same names, same up to renaming, mapping, exact) under these options, `fixed` not renamed."""
+        render_o, render_t = form_text(ours, options, fixed), form_text(theirs, options, fixed)
         if _same_names(ours, render_o) == _same_names(theirs, render_t):
             return True, True, {}, True
         if render_o(_any_kind_name) != render_t(_any_kind_name):   # no renaming can make them equal
             return False, False, {}, True
-        key = (repr(ours), "form", options.strict, options.open_end, options.outer_always)
-        text_o, names_o, exact_o = _any_names(ours, render_o, key)
-        text_t, names_t, exact_t = _any_names(theirs, render_t)
+        key = (repr(ours), "form", options.strict, options.open_end, options.outer_always, tuple(sorted(fixed)))
+        text_o, names_o, exact_o = _any_names(ours, render_o, key, fixed)
+        text_t, names_t, exact_t = _any_names(theirs, render_t, fixed=fixed)
         if text_o != text_t:
             return False, False, {}, exact_o and exact_t
         mapping = {t[1]: o[1] for o, t in zip(names_o, names_t) if o[1] != t[1]}
         return False, True, mapping, exact_o and exact_t
 
-    same, renamed, mapping, exact = matched(Options())
+    subsets = [s for size in (1, 2, 3) for s in combinations(NEAR_DETAILS, size)]
+    same, renamed, mapping, exact = matched(Options(), shared)
     result["exact"] = exact
     if same:
         return result | {"level": "equivalent", "renamed": False}
     if renamed:
         return result | {"level": "renamed", "renamed": True, "mapping": mapping}
-    subsets = [s for size in (1, 2, 3) for s in combinations(NEAR_DETAILS, size)]
     for details in subsets:
-        same, renamed, mapping, exact = matched(Options(**{d: True for d in details}))
+        same, renamed, mapping, exact = matched(Options(**{d: True for d in details}), shared)
         result["exact"] = result["exact"] and exact
         if same or renamed:
             return result | {"level": "near", "renamed": not same, "mapping": mapping, "near": list(details)}
+    if shared:   # the same once shared names may move too: a swap, reported but not a match
+        shared_names = {i[1] for i in shared}
+        for options in [Options()] + [Options(**{d: True for d in details}) for details in subsets]:
+            _, renamed, mapping, exact = matched(options, frozenset())
+            result["exact"] = result["exact"] and exact
+            if renamed:
+                result["swapped"] = sorted(n for n in mapping if n in shared_names)
+                break
 
     def parts_text(tree, leaves):
         return lambda name: repr(_parts(standard_form(tree, name, Options()), leaves))
