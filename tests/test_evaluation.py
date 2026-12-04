@@ -110,6 +110,24 @@ def test_swapped_with_near():
     assert result["level"] == "different" and result["swapped"] == ["x", "y"]
 
 
+def test_names_equal_but_for_underscores_are_shared():
+    # the paper's formula writes s_1, the description (and the model) s1
+    result = check("G[0,inf] ((x >= p) -> (F[0,s_2] G[0,s_1] (x < p)))", "G[0,inf] ((x >= p) -> F[0,s1] G[0,s2] (x < p))")
+    assert result["level"] == "different" and result["swapped"] == ["s1", "s2"]
+    result = check("F[0,s_2] G[0,s_1] (x < p)", "F[0,s2] G[0,s1] (signal < p)")
+    assert result["level"] == "renamed" and result["mapping"] == {"s2": "s_2", "s1": "s_1", "signal": "x"}
+    result = check("F[0,5] x_1", "F[0,5] x1")
+    assert result["level"] == "renamed" and result["mapping"] == {"x1": "x_1"}
+
+
+def test_underscores_pair_only_one_to_one():
+    # x1 could be x_1 or x1 of the reference: the exact one wins, x_1 is free to be renamed
+    result = check("(x1 > 1) && (x_1 > 2)", "(x1 > 1) && (y > 2)")
+    assert result["level"] == "renamed" and result["mapping"] == {"y": "x_1"}
+    # case counts: T and t are two names
+    assert check("F[0,T] p", "F[0,t] p")["mapping"] == {"t": "T"}
+
+
 def test_shared_names_keep_their_place():
     # a shared name stays even where another renaming would do as well (|a - b| = |b - a|)
     result = check("F[0,H] (|p_k - g| <= d_goal)", "F[0,horizon] (|ego - g| <= d_goal)")

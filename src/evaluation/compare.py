@@ -35,7 +35,8 @@ parameters are kept apart: an atom never becomes a signal or a parameter. In ari
 identity whatever their names, so that writing every other name as its kind doesn't merge x - y into 0.
 
 Shared names (decided on 2026-12-03): a name in both formulas, of the same kind, keeps its place; only the others are
-renamed. Without it, a model that swaps two of the reference's names (door -> F alarm against alarm -> F door,
+renamed. Since 2026-12-04 two names are also the same when they differ only in underscores (s1 and s_1, x_1 and x1:
+the description writes s1, the paper's formula s_1), when that pairs them one to one (shared_names); case counts (T, t). Without it, a model that swaps two of the reference's names (door -> F alarm against alarm -> F door,
 x > 5 && y < 3 against y > 5 && x < 3) would be renamed. Such an answer is different, with the names that would
 have had to move in `swapped`. A swap between names the model made up (door_open, alarm_on) can't be told from a
 renaming: the mapping, shown in the review sheets, is the only trace.
@@ -114,6 +115,26 @@ def identifiers(tree: tuple) -> set[tuple[str, str]]:
                 walk(child)
     walk(tree)
     return found
+
+
+def _plain(name: str) -> str:
+    return name.replace("_", "")
+
+
+def shared_names(reference: set, candidate: set) -> dict:
+    """
+    {candidate's (kind, name): reference's (kind, name)} for the names both formulas share: the same kind and the same
+    name, or else the same name once underscores are dropped (s1 and s_1), when that pairs just one name of each.
+    """
+    pairs = {i: i for i in reference & candidate}
+    groups = {}
+    for side, names in ((0, reference), (1, candidate)):
+        for i in names - set(pairs):
+            groups.setdefault((i[0], _plain(i[1])), ([], []))[side].append(i)
+    for r, c in groups.values():
+        if len(r) == 1 and len(c) == 1:
+            pairs[c[0]] = r[0]
+    return pairs
 
 
 # ---------------------------------------------------------------- the standard form, with the names given by `name`
@@ -468,21 +489,25 @@ def compare(reference: dict | None, candidate: dict | None) -> dict:
     if candidate is None:
         return result | {"level": "unparseable"}
     ours, theirs = nnf(reference), nnf(candidate)
-    shared = frozenset(identifiers(ours) & identifiers(theirs))   # same name, same kind: kept where they are
+    pairs = shared_names(identifiers(ours), identifiers(theirs))   # kept where they are, written as "=" + ours
+    shared = ({r: "=" + r[1] for r in pairs.values()}, {c: "=" + r[1] for c, r in pairs.items()})
+    paired = {c[1]: r[1] for c, r in pairs.items() if c[1] != r[1]}   # s1 -> s_1: in the mapping too
 
     def form_text(tree, options, fixed):
-        return lambda name: repr(standard_form(tree, lambda i: i[1] if i in fixed else name(i), options))
+        return lambda name: repr(standard_form(tree, lambda i: fixed[i] if i in fixed else name(i), options))
 
     def matched(options, fixed):
-        """(same with the same names, same up to renaming, mapping, exact) under these options, `fixed` not renamed."""
-        render_o, render_t = form_text(ours, options, fixed), form_text(theirs, options, fixed)
+        """(same with the same names, same up to renaming, mapping, exact) under these options, `fixed` (ours,
+        theirs: {name: how it is written}) not renamed."""
+        fixed_o, fixed_t = fixed
+        render_o, render_t = form_text(ours, options, fixed_o), form_text(theirs, options, fixed_t)
         if _same_names(ours, render_o) == _same_names(theirs, render_t):
             return True, True, {}, True
         if render_o(_any_kind_name) != render_t(_any_kind_name):   # no renaming can make them equal
             return False, False, {}, True
-        key = (repr(ours), "form", options.strict, options.open_end, options.outer_always, tuple(sorted(fixed)))
-        text_o, names_o, exact_o = _any_names(ours, render_o, key, fixed)
-        text_t, names_t, exact_t = _any_names(theirs, render_t, fixed=fixed)
+        key = (repr(ours), "form", options.strict, options.open_end, options.outer_always, tuple(sorted(fixed_o)))
+        text_o, names_o, exact_o = _any_names(ours, render_o, key, frozenset(fixed_o))
+        text_t, names_t, exact_t = _any_names(theirs, render_t, fixed=frozenset(fixed_t))
         if text_o != text_t:
             return False, False, {}, exact_o and exact_t
         mapping = {t[1]: o[1] for o, t in zip(names_o, names_t) if o[1] != t[1]}
@@ -491,22 +516,22 @@ def compare(reference: dict | None, candidate: dict | None) -> dict:
     subsets = [s for size in (1, 2, 3) for s in combinations(NEAR_DETAILS, size)]
     same, renamed, mapping, exact = matched(Options(), shared)
     result["exact"] = exact
-    if same:
+    if same and not paired:
         return result | {"level": "equivalent", "renamed": False}
-    if renamed:
-        return result | {"level": "renamed", "renamed": True, "mapping": mapping}
+    if same or renamed:
+        return result | {"level": "renamed", "renamed": True, "mapping": paired | mapping}
     for details in subsets:
         same, renamed, mapping, exact = matched(Options(**{d: True for d in details}), shared)
         result["exact"] = result["exact"] and exact
         if same or renamed:
-            return result | {"level": "near", "renamed": not same, "mapping": mapping, "near": list(details)}
-    if shared:   # the same once shared names may move too: a swap, reported but not a match
-        shared_names = {i[1] for i in shared}
+            return result | {"level": "near", "renamed": bool(paired) or not same, "mapping": paired | mapping,
+                             "near": list(details)}
+    if pairs:   # the same once shared names may move too: a swap, reported but not a match
         for options in [Options()] + [Options(**{d: True for d in details}) for details in subsets]:
-            _, renamed, mapping, exact = matched(options, frozenset())
+            same, renamed, mapping, exact = matched(options, ({}, {}))
             result["exact"] = result["exact"] and exact
-            if renamed:
-                result["swapped"] = sorted(n for n in mapping if n in shared_names)
+            if same or renamed:
+                result["swapped"] = sorted(c[1] for c, r in pairs.items() if mapping.get(c[1], c[1]) != r[1])
                 break
 
     def parts_text(tree, leaves):

@@ -64,6 +64,11 @@ def test_shared_names_keep_their_place():
         assert way[("var", "x")] == ("var", "x") and way[("atom", "q")] == ("atom", "q")
 
 
+def test_names_equal_but_for_underscores_keep_their_place():
+    result = check("F[0,5] F[0,3] ((x_1 > 1) && (x_2 > 2))", "F[0,8] ((x2 > 1) && (x1 > 2))")
+    assert result["sat"] == "incomparable" and result["sat_mapping"] == {"x2": "x_2", "x1": "x_1"}
+
+
 def test_shared_names_are_not_counted():
     # five signals, four of them shared: one way to try, not 5! = 120
     result = check("F[0,5] F[0,3] ((x1 > 1) && (x2 > 2) && (x3 > 3) && (x4 > 4) && (x5 > 5))",

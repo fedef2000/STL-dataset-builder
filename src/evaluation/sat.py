@@ -35,8 +35,8 @@ are moved by one step: (0,5] = [1,5]. Until 2026-11-25 this outcome was called n
 checkable" says only that stlgen can't read the dataset's formula (roundtrip.py).
 
 Renaming: the names of cand are given one to one to those of ref of the same kind (atom to atom, signal to signal,
-parameter to parameter); a name in both formulas, of the same kind, keeps its own (as in compare.py, 2026-12-03: a
-model's swap of two of the reference's names is never an equivalence). A different number of names of one kind, or
+parameter to parameter); a name in both formulas, of the same kind, keeps its own (compare.shared_names, also s1 and
+s_1; 2026-12-03: a model's swap of two of the reference's names is never an equivalence). A different number of names of one kind, or
 more than MAX_RENAMINGS ways of renaming the other names, is skipped. The ways are tried from the likeliest (names in
 the same conditions: speed > 80 and v > 80),
 and the first equivalent one stops the search; otherwise the best certain outcome wins (stronger, weaker, then
@@ -50,7 +50,7 @@ from itertools import permutations, product
 from pathlib import Path
 
 from config import STLSAT_BIN
-from src.evaluation.compare import identifiers, nnf, polynomial
+from src.evaluation.compare import identifiers, nnf, polynomial, shared_names
 
 TIMEOUT = 10          # seconds per stlsat call
 MAX_RENAMINGS = 24
@@ -293,19 +293,19 @@ def _conditions(tree: dict, own) -> dict:
 def renamings(reference: dict, candidate: dict) -> list[dict]:
     """
     The one-to-one ways of giving the candidate's names those of the reference, kind by kind, likeliest first:
-    {(kind, candidate name): (kind, reference name)}. A name in both formulas (same name, same kind) keeps its own;
+    {(kind, candidate name): (kind, reference name)}. A name in both formulas (compare.shared_names) keeps its own;
     only the others are permuted. Skipped when a kind has a different number of names, or there are more than
     MAX_RENAMINGS ways.
     """
     ref_names, cand_names = names_of(reference), names_of(candidate)
-    shared = ref_names & cand_names
+    pairs = shared_names(ref_names, cand_names)   # {candidate's: reference's}, kept
     by_kind = {}
     for kind in PREFIX:
         r = sorted(n for n in ref_names if n[0] == kind)
         c = sorted(n for n in cand_names if n[0] == kind)
         if len(r) != len(c):
             raise Skipped(f"a different number of {KIND_NAMES[kind]} ({len(r)} vs {len(c)})")
-        by_kind[kind] = ([n for n in r if n not in shared], [n for n in c if n not in shared])
+        by_kind[kind] = ([n for n in r if n not in pairs.values()], [n for n in c if n not in pairs])
     count = 1
     for r, _ in by_kind.values():
         for n in range(2, len(r) + 1):
@@ -318,7 +318,7 @@ def renamings(reference: dict, candidate: dict) -> list[dict]:
         return -sum(len(set(cand_cond[c]) & set(ref_cond[r])) for c, r in mapping.items())
     ways = []
     for choice in product(*[[dict(zip(c, order)) for order in permutations(r)] for r, c in by_kind.values()]):
-        mapping = {i: i for i in shared}
+        mapping = dict(pairs)
         for part in choice:
             mapping |= part
         ways.append(mapping)
