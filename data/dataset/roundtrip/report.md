@@ -18,8 +18,8 @@ stlgen can't read the dataset's formula, so there is no tree to compare an answe
 |---|---|---|
 | not checkable | 106 (6.2%) | 0 (0.0%) |
 | - decimal bound | 45 | 0 |
-| - bound with an expression | 27 | 0 |
 | - power (^) | 27 | 0 |
+| - bound with an expression | 27 | 0 |
 | - F or G with both ends open | 8 | 0 |
 | - a name both a signal and a bound | 4 | 0 |
 
@@ -32,11 +32,11 @@ On every checkable description. equivalent: the same formula; renamed: the same 
 | checked | 1606 | 3432 |
 | - equivalent | 323 (20.1%) | 1835 (53.5%) |
 | - renamed | 155 (9.7%) | 921 (26.8%) |
-| - near | 86 (5.4%) | 429 (12.5%) |
-| - different | 1023 (63.7%) | 233 (6.8%) |
+| - near | 84 (5.2%) | 419 (12.2%) |
+| - different | 1025 (63.8%) | 243 (7.1%) |
 | - unparseable | 19 (1.2%) | 14 (0.4%) |
-| **match** | 564 (35.1%) | 3185 (92.8%) |
-| **no match: to the semantic check** | 1023 (63.7%) | 233 (6.8%) |
+| **match** | 562 (35.0%) | 3175 (92.5%) |
+| **no match: to the semantic check** | 1025 (63.8%) | 243 (7.1%) |
 
 Equivalent: both formulas are brought to one standard form (compare.py: -> and negations rewritten, && and || flattened and sorted, G split over && and F over ||, a comparison as one polynomial against 0, divided by its largest coefficient), which is then compared as text:
 
@@ -51,7 +51,7 @@ Renamed: the same standard form once the answer's names (signals, atoms, paramet
 
 | Dataset's formula | Answer | Renaming | What it shows |
 |---|---|---|---|
-| `(G[0,T] (x >= c_1)) && (G[0,T] (x <= c_2))` | `G[0,H] ((signal >= c1) && (signal <= c2))` | H -> T, c2 -> c_2, signal -> x, c1 -> c_1 | a signal and three parameters; G split over && |
+| `(G[0,T] (x >= c_1)) && (G[0,T] (x <= c_2))` | `G[0,H] ((signal >= c1) && (signal <= c2))` | c1 -> c_1, c2 -> c_2, H -> T, signal -> x | a signal and three parameters; G split over && |
 | `varphi_1 U[t_1,t_2] varphi_2` | `phi_1 U[t1,t2] phi_2` | t1 -> t_1, t2 -> t_2, phi_1 -> varphi_1, phi_2 -> varphi_2 | the parameters of an interval |
 | `G[0,inf] (p -> (F[0,b] q))` | `G[0,inf] (request -> (F[0,T] response))` | T -> b, response -> q, request -> p | atoms and a parameter |
 
@@ -68,22 +68,22 @@ On the descriptions the syntactic check found different. stlsat says whether the
 
 |  | set 1 | paraphrases |
 |---|---|---|
-| to check | 1023 | 233 |
-| not checkable by stlsat | 684 (66.9%) | 81 (34.8%) |
+| to check | 1025 | 243 |
+| not checkable by stlsat | 684 (66.7%) | 81 (33.3%) |
 | - a different number of atoms | 499 | 68 |
 | - a different number of parameters | 111 | 14 |
 | - a different number of signals | 113 | 6 |
 | - the answer can't be read (unparseable or empty) | 31 | 5 |
 | - too many renamings to try | 6 | 0 |
 | - arithmetic beyond affine | 6 | 0 |
-| checked | 339 (33.1%) | 152 (65.2%) |
-| - equivalent | 8 (2.4%) | 35 (23.0%) |
-| - generated implies original | 123 (36.3%) | 44 (28.9%) |
-| - original implies generated | 76 (22.4%) | 37 (24.3%) |
-| - incomparable | 126 (37.2%) | 36 (23.7%) |
+| checked | 341 (33.3%) | 162 (66.7%) |
+| - equivalent | 8 (2.3%) | 35 (21.6%) |
+| - generated implies original | 123 (36.1%) | 44 (27.2%) |
+| - original implies generated | 76 (22.3%) | 36 (22.2%) |
+| - incomparable | 128 (37.5%) | 47 (29.0%) |
 | - unknown | 6 (1.8%) | 0 (0.0%) |
 | **match** (equivalent) | 8 | 35 |
-| **no match** | 1015 | 198 |
+| **no match** | 1017 | 208 |
 
 ## 5. The dataset
 
@@ -91,14 +91,15 @@ How the candidates are split (src/dataset/sets.py, split).
 
 |  | set 1 | paraphrases |
 |---|---|---|
-| **in the dataset** | 572 (33.4%) | 3220 (93.8%) |
-| - syntactic match | 564 | 3185 |
+| **in the dataset** | 570 (33.3%) | 3210 (93.5%) |
+| - syntactic match | 562 | 3175 |
 | - semantic match (stlsat only) | 8 | 35 |
-| **out** | 1140 (66.6%) | 212 (6.2%) |
-| - both miss | 1034 | 212 |
+| **out** | 1142 (66.7%) | 222 (6.5%) |
+| - both miss | 1036 | 210 |
 | - not checkable | 106 | 0 |
+| - original out | 0 | 12 |
 
-The dataset: 572 set 1 + 3220 paraphrases = 3792 pairs.
+The dataset: 570 set 1 + 3210 paraphrases = 3780 pairs.
 
 ## To read
 
@@ -106,8 +107,8 @@ Sheets of `roundtrip.xlsx`:
 
 | Sheet | Descriptions | Why |
 |---|---|---|
-| set 1, both miss | 1034 | neither model wrote the formula back, so the pair is out |
+| set 1, both miss | 1036 | neither model wrote the formula back, so the pair is out |
 | set 1, not checkable | 106 | stlgen can't read the formula, so the pair is out: the column why not checkable says what it has that stlgen doesn't take, the models' formulas are there to compare by eye |
-| paraphrase loses it | 212 | the original's formula was matched, the paraphrase's not: it may lose something |
-| stlsat checked | 693 | the descriptions with at least one answer stlsat checked (not equivalent or renamed already, not skipped), both groups: its outcome in the columns sat |
+| paraphrase loses it | 210 | the original's formula was matched, the paraphrase's not: it may lose something |
+| stlsat checked | 703 | the descriptions with at least one answer stlsat checked (not equivalent or renamed already, not skipped), both groups: its outcome in the columns sat |
 | all | 5144 | every description |
