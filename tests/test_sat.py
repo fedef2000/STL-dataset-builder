@@ -69,6 +69,20 @@ def test_names_equal_but_for_underscores_keep_their_place():
     assert result["sat"] == "incomparable" and result["sat_mapping"] == {"x2": "x_2", "x1": "x_1"}
 
 
+def test_search_stops_after_max_seconds(monkeypatch):
+    # past the time of an answer no other renaming is tried: the outcome is the best of those tried
+    monkeypatch.setattr(sat, "MAX_SECONDS", 0)
+    result = check("F[0,5] ((x > 1) && (y > 2) && (z > 3))", "F[0,5] ((c > 4) && (a > 1) && (b > 2))")
+    assert result["sat_reason"].startswith("stopped after 0 s, 1 of 6 renamings tried")
+    assert result["sat"] in ("stronger", "weaker", "incomparable")
+
+
+def test_up_to_720_renamings():
+    result = check("F[0,5] ((x1 > 1) && (x2 > 2) && (x3 > 3) && (x4 > 4) && (x5 > 5) && (x6 > 6))",
+                   "F[0,5] ((y6 > 6) && (y5 > 5) && (y4 > 4) && (y3 > 3) && (y2 > 2) && (y1 > 1))")
+    assert result["sat"] == "equivalent" and result["sat_reason"] is None
+
+
 def test_shared_names_are_not_counted():
     # five signals, four of them shared: one way to try, not 5! = 120
     result = check("F[0,5] F[0,3] ((x1 > 1) && (x2 > 2) && (x3 > 3) && (x4 > 4) && (x5 > 5))",
@@ -82,8 +96,8 @@ def test_shared_names_are_not_counted():
     ("G[T,2] p && F[0,1] q", "G[T,2] p && F[0,1] q", "no values for the parameters"),   # T < 2, and 0 and 1 are taken
     ("x * y > 1", "x > 1", "arithmetic beyond affine"),
     ("p && q", "a", "a different number of atoms"),
-    ("(x1 > 1) && (x2 > 2) && (x3 > 3) && (x4 > 4) && (x5 > 5)",
-     "(y1 > 1) && (y2 > 2) && (y3 > 3) && (y4 > 4) && (y5 > 5)", "too many renamings"),
+    ("(x1 > 1) && (x2 > 2) && (x3 > 3) && (x4 > 4) && (x5 > 5) && (x6 > 6) && (x7 > 7)",
+     "(y1 > 1) && (y2 > 2) && (y3 > 3) && (y4 > 4) && (y5 > 5) && (y6 > 6) && (y7 > 7)", "too many renamings"),
 ])
 def test_sat_skipped(reference, candidate, reason):
     result = check(reference, candidate)

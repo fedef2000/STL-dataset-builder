@@ -40,11 +40,13 @@ s_1; 2026-12-03: a model's swap of two of the reference's names is never an equi
 more than MAX_RENAMINGS ways of renaming the other names, is skipped. The ways are tried from the likeliest (names in
 the same conditions: speed > 80 and v > 80),
 and the first equivalent one stops the search; otherwise the best certain outcome wins (stronger, weaker, then
-incomparable). After MAX_TIMEOUTS renamings that ran past their time, the search stops.
+incomparable). After MAX_TIMEOUTS renamings that ran past their time, or after MAX_SECONDS on one answer, the search
+stops: the outcome is the best of the renamings tried (unknown if none gave one), and sat_reason says why it stopped.
 """
 import subprocess
 import tempfile
 import threading
+import time
 from fractions import Fraction
 from itertools import permutations, product
 from pathlib import Path
@@ -53,8 +55,9 @@ from config import STLSAT_BIN
 from src.evaluation.compare import identifiers, nnf, polynomial, shared_names
 
 TIMEOUT = 10          # seconds per stlsat call
-MAX_RENAMINGS = 24
+MAX_RENAMINGS = 720   # 6! (2026-12-04, was 24): the 9 answers past 24 took 37 s in all
 MAX_TIMEOUTS = 3      # renamings that ran past their time, after which an answer is given up (unknown)
+MAX_SECONDS = 60      # per answer: past it no other renaming is tried
 OUTCOMES = ("equivalent", "stronger", "weaker", "incomparable", "unknown", "sat_skipped")
 INF_MARGIN = 10       # steps after the highest bound of the two formulas, for inf
 # The names written for stlsat: a0, a1, ... and v0, v1, ...; the parameters' (t0, t1, ...) only key their values
@@ -358,7 +361,7 @@ def check(reference: dict, candidate: dict) -> dict:
     """
     -> {"sat": outcome, "sat_mapping": {candidate's name: reference's name} for the names that differ,
     "sat_values": {reference's parameter or "inf": the value it was given} (assign_values), "sat_reason": why
-    sat_skipped, else None}.
+    sat_skipped, or why the search stopped before trying every renaming (MAX_TIMEOUTS, MAX_SECONDS), else None}.
     """
     def skipped(reason):
         return {"sat": "sat_skipped", "sat_mapping": {}, "sat_values": {}, "sat_reason": reason}
@@ -375,7 +378,11 @@ def check(reference: dict, candidate: dict) -> dict:
     param_of = {write(i): i[1] for i in ref_names if i[0] == "param"}
     rank = {"equivalent": 0, "stronger": 1, "weaker": 2, "incomparable": 3}
     best, best_mapping, best_values, timeouts, reason = "unknown", {}, {}, 0, None
-    for mapping in ways:
+    started, stopped = time.monotonic(), None
+    for n, mapping in enumerate(ways):
+        if n and time.monotonic() - started > MAX_SECONDS:   # the likeliest is always tried
+            stopped = f"stopped after {MAX_SECONDS} s, {n} of {len(ways)} renamings tried"
+            break
         cand_name = lambda i, mapping=mapping: write(mapping[i])
         try:
             values = assign_values([(reference, write), (candidate, cand_name)])
@@ -389,14 +396,15 @@ def check(reference: dict, candidate: dict) -> dict:
         if outcome == "unknown":
             timeouts += 1
             if timeouts >= MAX_TIMEOUTS:
+                stopped = f"stopped after {MAX_TIMEOUTS} timeouts, {n + 1} of {len(ways)} renamings tried"
                 break
             continue
         if best == "unknown" or rank[outcome] < rank[best]:
             best, best_mapping, best_values = outcome, mapping, values
         if best == "equivalent":
             break
-    if best == "unknown" and not timeouts and reason:   # every renaming was skipped
+    if best == "unknown" and not timeouts and not stopped and reason:   # every renaming was skipped
         return skipped(reason)
     shown = {c[1]: r[1] for c, r in best_mapping.items() if c[1] != r[1]}
     return {"sat": best, "sat_mapping": shown, "sat_values": {param_of.get(k, k): v for k, v in best_values.items()},
-            "sat_reason": None}
+            "sat_reason": stopped}

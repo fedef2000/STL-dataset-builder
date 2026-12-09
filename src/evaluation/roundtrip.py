@@ -500,7 +500,8 @@ def sat_details(verdict: dict) -> str:
     mapping, values = verdict.get("sat_mapping") or {}, verdict.get("sat_values") or {}
     parts = [", ".join(f"{a} -> {b}" for a, b in mapping.items()), ", ".join(f"{k} = {v}" for k, v in values.items())]
     parts = [x for x in parts if x]
-    return outcome + (" (" + "; ".join(parts) + ")" if parts else "")
+    text = outcome + (" (" + "; ".join(parts) + ")" if parts else "")
+    return text + (f"; {verdict['sat_reason']}" if verdict.get("sat_reason") else "")
 
 
 def share(n: int, total: int) -> str:
