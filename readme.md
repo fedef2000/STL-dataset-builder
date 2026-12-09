@@ -13,8 +13,10 @@ A modular, resumable pipeline that builds a dataset of **(Natural Language Requi
 | 7 | `07_build_sets.py` | Builds the three sets of the dataset: every paper description as a candidate of set 1, sets 2 and 3 from the runs of `stl-nl` (no model called) | `data/dataset/` |
 | 8 | `08_roundtrip.py` | Round-trip check, the filter of the dataset: two models write the formula from each description alone; a comparator (syntax, then stlsat for meaning) says whether it is the dataset's. A candidate is kept when one model writes it back, or by hand | `data/processed/roundtrip/`, `data/dataset/roundtrip/`, `data/dataset/set_1/` |
 | 9 | `09_augment_dataset.py` | Augments set 1: a model writes six paraphrases of each pair in the dataset (two, then four more), keeping its numbers, symbols and meaning; step 8 then checks them | `data/processed/augmentation/`, `data/dataset/set_1/augmented/` |
+| 10 | `10_build_test_set.py` | Draws the test set: descriptions of set 1 kept out of training, by class of formula and by complexity; their paraphrases apart (no model called) | `data/dataset/test/` |
+| 11 | `11_evaluate_models.py` | Evaluates models on the test set: a local model writes the formula of each description with the round trip's prompt; the comparator and stlsat score it, per complexity | `data/processed/evaluation/`, `data/evaluation/` |
 
-**Current state:** steps 1-9 are implemented; they run in the order 7, 8, 9 and 8 again (which checks the paraphrases of step 9). Set 1: 572 of its 1,712 descriptions are in the dataset, all of them because a model wrote back their formula (no decision by hand: those taken until 2026-12-02 are archived, see Decisions by hand), with 3,220 paraphrases (six written per pair, 212 out after the round trip): 3,792 pairs. Sets 2 and 3 are not filtered yet: they wait for a new run of `stl-nl`. The analysis of the dataset is in `data/dataset/analysis.md`, the round trip's report in `data/dataset/roundtrip/report.md`. The corpus, the extracted and normalized formulas and the dataset are tracked in git (`data/corpus.json`, `data/extracted/`, `data/normalized/`, `data/dataset/`); the downloaded papers and the answers of the models are not (`data/raw/`, `data/processed/`).
+**Current state:** steps 1-11 are implemented; they run in the order 7, 8, 9, 8 again (which checks the paraphrases of step 9) and 10 (the test set, drawn once and then frozen; training and validation sets are not written yet); step 11 evaluates models on the test set (first: the base model Luciole-1B-Instruct, on CPU). Set 1: 572 of its 1,712 descriptions are in the dataset, all of them because a model wrote back their formula (no decision by hand: those taken until 2026-12-02 are archived, see Decisions by hand), with 3,220 paraphrases (six written per pair, 212 out after the round trip): 3,792 pairs. Sets 2 and 3 are not filtered yet: they wait for a new run of `stl-nl`. The analysis of the dataset is in `data/dataset/analysis.md`, the round trip's report in `data/dataset/roundtrip/report.md`. The corpus, the extracted and normalized formulas and the dataset are tracked in git (`data/corpus.json`, `data/extracted/`, `data/normalized/`, `data/dataset/`); the downloaded papers and the answers of the models are not (`data/raw/`, `data/processed/`).
 
 ---
 
@@ -113,7 +115,8 @@ STL_dataset_builder/
 │   │   ├── run.py                     # A file of records through the normalization: the manifest lines
 │   │   ├── report.py                  # The report of a run (report.md)
 │   │   └── select.py                  # The formulas for stl-nl: duplicates and the cap per template left out
-│   ├── dataset/                       # The final dataset (steps 7-9)
+│   ├── dataset/                       # The final dataset (steps 7-10)
+│   │   ├── testset.py                 # Step 10: the classes of formulas, the draw of the test set, its report
 │   │   ├── manual.py                  # The decisions by hand on pairs of set 1 (manual.jsonl): read, checked, applied
 │   │   ├── analysis.py                # The analysis of the dataset (analysis.md, patterns.csv)
 │   │   └── sets.py                    # The rows of a set (one per pair), the split by the round trip, the files and the xlsx
@@ -121,7 +124,8 @@ STL_dataset_builder/
 │   │   ├── stlgen.py                  # Formula text -> tree with `stlgen parse` (stl-nl), many formulas in one call
 │   │   ├── compare.py                 # How close a formula is to a reference: standard form, renaming, levels
 │   │   ├── sat.py                     # The second stage: equivalence in meaning with stlsat
-│   │   └── roundtrip.py               # Step 8: the prompt, the calls, the comparison, the split, report.md and roundtrip.xlsx
+│   │   ├── roundtrip.py               # Step 8: the prompt, the calls, the comparison, the split, report.md and roundtrip.xlsx
+│   │   └── evaluate.py                # Step 11: a local model on the test set (transformers), its score and reports
 │   └── augmentation/                  # The paraphrases of step 9
 │       └── llm.py                     # The model's paraphrases: its prompt, the call, the check on the answer; the paraphrase rows
 │
@@ -137,7 +141,9 @@ STL_dataset_builder/
 │   ├── test_sat.py                    # The second stage of the comparator (stlsat): outcomes, renaming, skipped formulas
 │   ├── test_evaluation.py             # The comparator: one case per rewrite and level (skipped without stlgen's parse)
 │   ├── test_roundtrip.py              # Step 8 without a model: the answer check, the levels, the verdict, the review sheets
-│   └── test_manual.py                 # The decisions by hand: checked, applied, through the xlsx and back
+│   ├── test_manual.py                 # The decisions by hand: checked, applied, through the xlsx and back
+│   ├── test_testset.py                # Step 10: complexity, classes of formulas, the draw, the frozen selection
+│   └── test_evaluate.py               # Step 11 without a model: reading an answer, accuracy per complexity, reports
 │
 └── scripts/                           # Executable CLI entrypoints
     ├── 01_build_corpus.py             # Step 1: Discover papers (citations & keywords) and enrich them with missing links
@@ -149,6 +155,8 @@ STL_dataset_builder/
     ├── 07_build_sets.py               # Step 7: Write the three sets (set 1 as candidates)
     ├── 08_roundtrip.py                # Step 8: Round-trip check, formulas written from the descriptions alone: the filter of the dataset
     ├── 09_augment_dataset.py          # Step 9: Paraphrase the pairs of set 1
+    ├── 10_build_test_set.py           # Step 10: Draw the test set from set 1 (frozen after the first run)
+    ├── 11_evaluate_models.py          # Step 11: Answers of a local model on the test set, then their score
     ├── inspect_extractions.py         # Prints the undecided formulas and the answers that failed a check, to read
     ├── inspect_normalization.py       # Writes the formulas of step 6 as CSV files (unpaired, paired), to check the translation by eye
     ├── migrate_corpus_lookups.py      # One-off: rebuilt the enrichment lookups of the corpus from the log (already run)
@@ -852,6 +860,37 @@ A paraphrase identical to its original or to an earlier paraphrase of the same d
 | `--dry-run` | Prints the calls a run would make and their cost. |
 | `--budget D` | Dollars after which no new call is started (default `2`). |
 | `--workers N` | Calls made at the same time (default `8`). |
+
+### Step 10: The Test Set
+
+Keeps descriptions of set 1 out of training, to evaluate models on (the base models first, then the fine-tuned ones). Set 1 is the test because its descriptions are written by people; the test holds only original descriptions, and their paraphrases are a separate part of it.
+
+```bash
+python scripts/10_build_test_set.py              # data/dataset/test/
+python scripts/10_build_test_set.py --resample   # draw the test again (replaces selection.json)
+```
+
+**By class of formula, not by row.** Many formulas of set 1 are one formula under other names: `F[a,b] mu`, `F[M_1,M_2] A` and `F[t_1,t_2] Phi` are the textbook definition of eventually, written by 40 papers. A class is the set of formulas the comparator of step 8 (`src/evaluation/compare.py`, `class_key`) finds the same up to renaming, or near (`<` against `<=`, an open end, an outer `G[0,inf]`): set 1's 556 formulas are 312 classes. A class goes into the test whole, every description of set 1 whose formula is in it, so that no formula of the test is in training under other names. Patterns were not used: holding out a pattern (`F[#,#] φ` is 123 descriptions) asks whether a model writes structures it has never seen, a different question, kept for later.
+
+**By complexity.** The complexity of a formula is the number of operators in its pattern (`G F U R ! && || ->`): 1, 2, 3, or 4 and more. The papers' formulas are likely simpler than real requirements (57% of set 1 have one operator), so the test does not follow set 1's distribution: it holds about 30, 25, 25 and 15 descriptions of each (`QUOTA`), and is meant to be read per complexity and as the plain mean of the four. A class with more than 5 descriptions (`MAX_CLASS`) is never drawn: those are the textbook definitions, worth more in training, and one of them would fill a complexity alone.
+
+**The draw.** The classes of each complexity are shuffled (seed `SEED`) and taken in order until the quota is reached. The draw is frozen in `selection.json` (the formula ids of each class drawn): later runs read it and draw nothing, so that a new round trip or new paraphrases don't move the test; a description added to set 1 later whose formula falls in a drawn class joins it. Sets 2 and 3 are not looked at yet: which of their rows fall in a class of the test is decided when they are regenerated.
+
+**What is written** (`data/dataset/test/`): `test.jsonl` (the descriptions, rows of set 1 with `complexity`), `paraphrases.jsonl` (the paraphrases of step 9 of those descriptions, with `complexity`), `selection.json`, and `report.md` (size per complexity against set 1, the classes never drawn, generic and specific domains, every description of the test). First draw (2026-12-07): 95 descriptions (93 formulas, 85 classes; 30, 25, 25, 15 per complexity, 9%, 25%, 27% and 29% of set 1's), 544 paraphrases.
+
+### Step 11: Evaluate Models on the Test Set
+
+A model reads each description of the test set and writes its formula; the answer is scored as the round trip of step 8 scores its models. First use: the base models (Luciole, LINAGORA / OpenLLM France, before any fine-tuning), to see how they do and how that changes with their size.
+
+```bash
+.venv-eval/bin/python scripts/11_evaluate_models.py generate --model PATH/Luciole-1B-Instruct-1.1               # the test
+.venv-eval/bin/python scripts/11_evaluate_models.py generate --model PATH/Luciole-1B-Instruct-1.1 --part all    # and the paraphrases
+.venv/bin/python scripts/11_evaluate_models.py score                                                             # data/evaluation/
+```
+
+`generate` runs the model locally with `transformers`, in its own environment `.venv-eval` (not tracked; `torch` for CPU from `https://download.pytorch.org/whl/cpu`, `transformers`, and `requirements.txt`). The prompt is the round trip's (`roundtrip.build_messages`: the grammar of `stlgen`, the conventions, four examples, an answer in JSON), written with the model's own chat template. Decoding is greedy, at most 256 new tokens, and stops as soon as the answer holds a complete JSON object with `formula`: small models go on with notes after it. The prompt's first ~1,000 tokens (the system prompt) are the same for every description: they are read once and their cache is reused, which on CPU cuts the time per answer from ~20-50 s to ~5-10 s (Luciole-1B, fp32 on an i7-1265U; the answers are the same). Each answer is appended to `data/processed/evaluation/<model folder>.jsonl` as it arrives (with the settings, the time and the tokens), so a stopped run goes on where it stopped; an answer is asked again only when the prompt changes.
+
+`score` (needs `stlgen parse` and stlsat, as step 8) reads each answer: text inside `<think> ... </think>` is left out, and the formula is that of the first JSON object with a non-empty `formula`; `strict_format` says whether the answer is the JSON alone (since generation stops when the JSON closes, only text before it counts against). An answer is **correct** when it is a match of the round trip: level `equivalent`, `renamed` or `near`, or the same meaning for stlsat. It writes `data/evaluation/<model>/results.jsonl` (one row per description: the answer, its level, stlsat's outcome, `correct`) and `report.md` (per part, test and paraphrases: correct and strict format per complexity, the plain mean of the four complexities, the levels, generic against specific domain; for the paraphrases, how many originals have all, none or some of them right; every answer of the test, to read), and `data/evaluation/summary.md`, one line per model.
 
 ---
 

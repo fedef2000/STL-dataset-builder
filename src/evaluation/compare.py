@@ -467,6 +467,18 @@ def _any_names(tree: tuple, render, key=None, fixed=frozenset()) -> tuple[str, l
     return answer
 
 
+def class_key(tree: dict, near: bool = True) -> str:
+    """
+    A text that two formulas (stlgen trees) share when compare() puts one at equivalent or renamed against the other,
+    with near=True also near (all three details at once): the key of the formula's class, which the test set is drawn
+    by (src/dataset/testset.py). Every name is renamed (no shared names, unlike compare, which keeps the names both
+    formulas have in place): classes are about formulas, not about a model's answer.
+    """
+    form = nnf(tree)
+    options = Options(strict=True, open_end=True, outer_always=True) if near else Options()
+    return _any_names(form, lambda name: repr(standard_form(form, name, options)))[0]
+
+
 # ---------------------------------------------------------------- compare
 
 def compare(reference: dict | None, candidate: dict | None) -> dict:
