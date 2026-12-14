@@ -35,7 +35,7 @@ from src.dataset.testset import QUOTA, TEST_DIR
 from src.evaluation import roundtrip
 from src.evaluation.compare import compare
 from src.evaluation.stlgen import parse_many
-from src.extraction.records import item_key
+from src.extraction.records import item_key, parse_model
 
 PARTS = {"test": TEST_DIR / "test.jsonl", "paraphrases": TEST_DIR / "paraphrases.jsonl"}
 ANSWERS_DIR = PROCESSED_DIR / "evaluation"
@@ -116,6 +116,13 @@ def extract_formula(text: str) -> tuple[str | None, bool]:
 
 # ---------------------------------------------------------------- generation with transformers (CPU or one GPU)
 
+def known_architecture(path: str) -> bool:
+    """Whether transformers has its own implementation of the model's architecture (model_type of its config.json)."""
+    from transformers.models.auto.configuration_auto import CONFIG_MAPPING
+    model_type = json.loads((Path(path) / "config.json").read_text(encoding="utf-8")).get("model_type")
+    return model_type in CONFIG_MAPPING
+
+
 class TransformersModel:
     """A local model (a Hugging Face folder) answering one description at a time. The tokens shared by every prompt
     (the system prompt, about 1,000 tokens) are read once and their cache is reused (copied) for each description,
@@ -131,15 +138,17 @@ class TransformersModel:
         # in bfloat16; without a GPU it stays on CPU, in float32
         gpus = torch.cuda.device_count() if torch.cuda.is_available() else 0
         dtype = dtype or ("bfloat16" if gpus else "float32")
-        load = {"dtype": getattr(torch, dtype)} | ({"device_map": "auto"} if gpus else {})
-        # transformers' own implementation first: the code shipped with a model may need GPU-only libraries
-        # (Luciole-8B-Instruct's modeling_nemotron_h.py imports mamba_ssm), while transformers' nemotron_h runs on CPU
-        try:
-            self.model = AutoModelForCausalLM.from_pretrained(path, trust_remote_code=False, **load)
-            self.remote_code = False
-        except ValueError:   # an architecture transformers doesn't know: the model's own code
-            self.model = AutoModelForCausalLM.from_pretrained(path, trust_remote_code=True, **load)
-            self.remote_code = True
+        # use_kernels False: transformers' plain torch layers. Otherwise, when the `kernels` package is installed,
+        # transformers fetches optimized layers from the Hub (kernels-community/...) for the models it has some for
+        # (Qwen3-MoE: rotary), which fails offline (HF_HUB_OFFLINE on the HPC) and would make models differ by more
+        # than their weights
+        load = {"dtype": getattr(torch, dtype), "use_kernels": False} | ({"device_map": "auto"} if gpus else {})
+        # transformers' own implementation when it knows the architecture: the code shipped with a model may need
+        # GPU-only libraries (Luciole-8B-Instruct's modeling_nemotron_h.py imports mamba_ssm), while transformers'
+        # nemotron_h runs on CPU. Decided before loading (not by trying and catching an error: a model half loaded on
+        # the GPUs would stay there while the second try loads it again)
+        self.remote_code = not known_architecture(path)
+        self.model = AutoModelForCausalLM.from_pretrained(path, trust_remote_code=self.remote_code, **load)
         self.model.eval()
         self.device = self.model.device   # where the inputs go (the first GPU when the model is spread)
         self.max_new_tokens = max_new_tokens
@@ -230,6 +239,83 @@ def generate(model_path: str, parts: list[str], limit: int | None = None, dtype:
         elapsed = time.time() - started
         print(f"  {n}/{len(todo)} {item['id']} {answer['seconds']:.1f} s, {answer['output_tokens']} tokens "
               f"(left: about {elapsed / n * (len(todo) - n) / 60:.0f} min)", flush=True)
+
+
+# ---------------------------------------------------------------- generation through OpenRouter (API models)
+
+def api_name(spec: str) -> str:
+    """'anthropic/claude-sonnet-5.5:off' -> 'claude-sonnet-5.5' (the name of its answers file); a reasoning level
+    other than off is kept in the name ('...-medium'), so that two levels of one model are two models here."""
+    model, reasoning = parse_model(spec)
+    return model.split("/")[-1] + ("" if reasoning == "off" else f"-{reasoning}")
+
+
+def generate_api(spec: str, parts: list[str], limit: int | None = None, workers: int = 8,
+                 budget: float = 5.0) -> None:
+    """Answers of a model called through OpenRouter (spec: 'provider/model:reasoning', as in steps 5, 8, 9) to every
+    description of the parts not answered yet, appended to data/processed/evaluation/<api_name>.jsonl as they arrive.
+    The call is the round trip's (roundtrip.ask: same prompt, strict JSON schema when the provider takes it); the
+    formula is read from the answer as for the local models (extract_formula). A call that fails (network,
+    provider) is not stored: the next run makes it again. No new call starts once `budget` dollars are spent."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    import threading
+    from src.extraction.extractor import LOWEST_REASONING, ExtractionError
+    model, reasoning = parse_model(spec)
+    name = api_name(spec)
+    path = answers_path(name)
+    if drop_cut_line(path):
+        print(f"{name}: the last line of {path.name} was cut (a stopped run): left out")
+    todo_all = [i for part in parts for i in items(part)]
+    stored = read_answers(name)
+    todo = [i for i in todo_all if stored.get(i["id"], {}).get("key") != i["key"]]
+    if limit is not None:
+        todo = todo[:limit]
+    print(f"{name}: {len(todo)} of {len(todo_all)} descriptions to answer ({', '.join(parts)}), "
+          f"{model} reasoning {reasoning}")
+    if not todo:
+        return
+    settings = {"backend": "openrouter", "model": model, "reasoning": reasoning,
+                "max_new_tokens": roundtrip.MAX_OUTPUT_TOKENS}
+    stop, spent, failed = threading.Event(), 0.0, 0
+
+    def call(item):
+        if stop.is_set():
+            return item, None
+        try:
+            return item, roundtrip.ask(model, reasoning, item["messages"], keep_raw=True)
+        except ExtractionError as exc:
+            return item, exc
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    started = time.time()
+    with open(path, "a", encoding="utf-8") as f, ThreadPoolExecutor(max_workers=workers) as pool:
+        for n, future in enumerate(as_completed([pool.submit(call, i) for i in todo]), 1):
+            item, answer = future.result()
+            if answer is None:
+                continue
+            if isinstance(answer, ExtractionError):
+                failed += 1
+                print(f"  {n}/{len(todo)} {item['id']} FAILED: {answer}", flush=True)
+                continue
+            formula, strict = extract_formula(answer["raw_answer"])
+            # ask's fallback (a model that can't answer without reasoning, as Sonnet 5.5): the level really used
+            used = settings | ({"reasoning": LOWEST_REASONING} if any("without reasoning" in n for n in answer["notes"])
+                               else {})
+            row = {"id": item["id"], "part": item["part"], "model": name, "key": item["key"], "settings": used,
+                   "raw_answer": answer["raw_answer"], "prompt_tokens": answer["input_tokens"],
+                   **{k: answer[k] for k in ("output_tokens", "reasoning_tokens", "seconds", "cost", "notes",
+                                             "problems")},
+                   "formula": formula, "strict_format": strict}
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            f.flush()
+            spent += answer["cost"]
+            print(f"  {n}/{len(todo)} {item['id']} {answer['seconds']:.1f} s, {answer['output_tokens']} tokens, "
+                  f"${spent:.3f} spent{'' if formula else ' (no formula)'}", flush=True)
+            if spent >= budget and not stop.is_set():
+                stop.set()
+                print(f"  budget of ${budget:g} reached: no new call is started. Run again to go on.")
+    print(f"{name}: done in {time.time() - started:.0f} s, ${spent:.3f}"
+          + (f"; {failed} calls failed: run again to retry them" if failed else ""))
 
 
 # ---------------------------------------------------------------- scoring

@@ -192,9 +192,10 @@ def build_request(model: str, messages: list[dict], reasoning: str, use_schema: 
     return body
 
 
-def ask(model: str, reasoning: str, messages: list[dict]) -> dict:
+def ask(model: str, reasoning: str, messages: list[dict], keep_raw: bool = False) -> dict:
     """One call (with two fallbacks: lowest reasoning when a model can't answer without, plain JSON when the
-    strict format is refused). The fields of the stored answer; `formula` is None when the answer failed its check."""
+    strict format is refused). The fields of the stored answer; `formula` is None when the answer failed its check.
+    raw_answer is kept only when the check failed, or always with keep_raw (step 11)."""
     notes, use_schema = [], True
     while True:
         try:
@@ -219,7 +220,7 @@ def ask(model: str, reasoning: str, messages: list[dict]) -> dict:
             "output_tokens": usage.get("completion_tokens") or 0,
             "reasoning_tokens": (usage.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0,
             "cost": float(usage.get("cost") or 0), "notes": notes, "problems": problems, "formula": formula,
-            "raw_answer": None if formula else answer}
+            "raw_answer": answer if keep_raw or not formula else None}
 
 
 def read_answers(answers_file: Path = ANSWERS_FILE) -> dict[tuple, dict]:
