@@ -14,3 +14,6 @@ data/dataset/*/stlnl_run/
 # The environment of the TextAttack trial (archive/textattack_trial/), made from its requirements-augment.txt
 .venv-augment/
 .venv-eval/
+
+#hpc output
+slurm*.out
