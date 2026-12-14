@@ -103,3 +103,18 @@ def test_matched_with_stlsat():
         == "equivalent (open -> door_open)"
     assert roundtrip.sat_details({"level": "different", "sat": "sat_skipped", "sat_reason": "an infinite interval end"}) \
         == "sat_skipped: an infinite interval end"
+
+
+def test_add_sat_goes_on_when_stlsat_crashes(monkeypatch):
+    from src.evaluation import sat
+
+    def crash(*args):
+        raise sat.StlsatCrash("stlsat exited 101 on 'p': panicked")
+    monkeypatch.setattr(sat, "check", crash)
+    monkeypatch.setattr(sat, "reference_flag", crash)
+    monkeypatch.setattr(sat, "why_skipped", lambda tree: None)
+    rows = [{"stl": "p", "models": {"m": {"level": "different", "tree": {"t": 1}, "mapping": {}}}}]
+    roundtrip.add_sat(rows, {"p": {"t": 0}}, workers=1)
+    v = rows[0]["models"]["m"]
+    assert v["sat"] == "unknown" and v["sat_reason"].startswith("stlsat crashed")
+    assert rows[0]["stl_flag"] == "unknown" and not roundtrip.matched(v)

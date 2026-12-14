@@ -403,7 +403,8 @@ def add_sat(rows: list[dict], references: dict, workers: int = 8) -> None:
     """
     stlsat's outcome on every answer (sat.py), in place: equivalent and renamed answers are equivalent already (no
     call); different ones are checked; the others (no answer, unparseable) get None. Then the
-    flag of every dataset formula stlsat can take.
+    flag of every dataset formula stlsat can take. When stlsat itself fails on a formula (StlsatCrash, e.g. a panic),
+    that answer is unknown (sat_reason says so) and that flag unknown, and the rest goes on.
     """
     tasks = []
     for row in rows:
@@ -421,14 +422,21 @@ def add_sat(rows: list[dict], references: dict, workers: int = 8) -> None:
 
     def one(task):
         reference, v = task
-        v |= sat.check(reference, v["tree"])
+        try:
+            v |= sat.check(reference, v["tree"])
+        except sat.StlsatCrash as e:   # a fault of stlsat on this answer: unknown, and the others go on
+            v |= {"sat": "unknown", "sat_reason": f"stlsat crashed: {str(e)[:200]}"}
+            print(f"  stlsat crashed on an answer (unknown): {str(e)[:120]}")
         done[0] += 1
         if done[0] % 200 == 0:
             print(f"  {done[0]}/{len(tasks)} answers checked ({time.time() - started:.0f} s)")
     flags = {}
 
     def flag(stl):
-        flags[stl] = sat.reference_flag(references[stl])
+        try:
+            flags[stl] = sat.reference_flag(references[stl])
+        except sat.StlsatCrash:
+            flags[stl] = "unknown"
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for future in as_completed([pool.submit(one, t) for t in tasks] + [pool.submit(flag, f) for f in formulas]):
             future.result()

@@ -73,6 +73,10 @@ class StlsatError(Exception):
     """stlsat is missing or failed on a formula (not a timeout)."""
 
 
+class StlsatCrash(StlsatError):
+    """stlsat ran but failed on a formula (a panic, or no answer): a fault of stlsat on that formula, not of the setup."""
+
+
 # ---------------------------------------------------------------- tree -> stlsat text
 
 def _number(value: Fraction) -> str:
@@ -269,7 +273,7 @@ def satisfiable(text: str, binary: Path = STLSAT_BIN, timeout: int = TIMEOUT) ->
         else:
             answer = result.stdout.strip().splitlines()[-1] if result.stdout.strip() else ""
             if result.returncode != 0 or answer not in ("sat", "unsat", "unknown"):
-                raise StlsatError(f"stlsat exited {result.returncode} on {text!r}: {result.stderr.strip()[:300]}")
+                raise StlsatCrash(f"stlsat exited {result.returncode} on {text!r}: {result.stderr.strip()[:300]}")
     with _lock:
         _cache[text] = answer
     return answer
