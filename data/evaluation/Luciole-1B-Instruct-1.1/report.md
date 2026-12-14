@@ -29,24 +29,24 @@ Generic domain: 2/43 (5%); specific: 3/52 (6%).
 
 | Complexity | Correct | Answer in strict format | No formula found | Formula stlgen can't read |
 |---|---|---|---|---|
-| 1 | 21/176 (12%) | 172/176 (98%) | 4 | 101 |
+| 1 | 24/176 (14%) | 172/176 (98%) | 4 | 101 |
 | 2 | 11/139 (8%) | 133/139 (96%) | 6 | 97 |
 | 3 | 3/141 (2%) | 134/141 (95%) | 7 | 108 |
 | 4+ | 0/88 (0%) | 76/88 (86%) | 12 | 71 |
-| all | 35/544 (6%) | 515/544 (95%) | 29 | 377 |
+| all | 38/544 (7%) | 515/544 (95%) | 29 | 377 |
 
-Mean over complexities: **5.5%**.
+Mean over complexities: **5.9%**.
 
 | Complexity | equivalent | renamed | near | different | unparseable | of the different, same meaning for stlsat |
 |---|---|---|---|---|---|---|
-| 1 | 14 | 1 | 6 | 50 | 105 | 0 |
+| 1 | 14 | 1 | 6 | 50 | 105 | 3 |
 | 2 | 8 | 3 | 0 | 25 | 103 | 0 |
 | 3 | 0 | 0 | 3 | 23 | 115 | 0 |
 | 4+ | 0 | 0 | 0 | 5 | 83 | 0 |
 
-Generic domain: 15/244 (6%); specific: 20/300 (7%).
+Generic domain: 18/244 (7%); specific: 20/300 (7%).
 
-Per original description (95): every paraphrase correct 0, none 81, some 14.
+Per original description (95): every paraphrase correct 0, none 79, some 16.
 
 ## The answers (test)
 
@@ -58,29 +58,29 @@ Per original description (95): every paraphrase correct 0, none 81, some 14.
 | 1 | W2797213222:F2:D1 | `G[2,inf] (x >= 10)` | `G[2,inf] (x > 10)` | near | - | yes | {"formula": "G[2,inf] (x > 10)"} |
 | 1 | W2952283602:F1:D1 | `a U[0,2) b` | `G[1] ((b < 2 && string_of_letters(a) == 'b') -> (G[string_length(a)-1, string_length(a)+1] b_stamp_before_b))` | unparseable | - | no | {"formula": "G[1] ((b < 2 && string_of_letters(a) == 'b') -> (G[string_length(a)-1, string_length(a)+1] b_stamp_before_b))"} |
 | 1 | W2956034981:F2:D1 | `F[1,2) (x_1 > 0.4)` | `∃t G[1,2] (x1(t) > 0.4)` | unparseable | - | no | {"formula": "∃t G[1,2] (x1(t) > 0.4)"} |
-| 1 | W2962741219:P1:D1 | `G[0,tau] (x < pi)` | `G[0,tau] (x < pi)` | equivalent | - | yes | {"formula": "G[0,tau] (x < pi)"} |
+| 1 | W2962741219:P1:D1 | `G[0,tau] (x < pi)` | `G[0,tau] (x < pi)` | equivalent | equivalent | yes | {"formula": "G[0,tau] (x < pi)"} |
 | 1 | W2965407852:F2:D1 | `G[2,inf] (y >= 10)` | `G[2,2+tau] (y > 10)` | unparseable | - | no | {"formula": "G[2,2+tau] (y > 10)"} |
 | 1 | W3010683210:F1:D1 | `G[0,5] (x > 20)` | `G[0,5] (for all x in G[0,5] (x > 20))` | unparseable | - | no | {"formula": "G[0,5] (for all x in G[0,5] (x > 20))"} |
 | 1 | W3010683210:F3:D1 | `(x == 1) U[0,5] (y > 10)` | `G[0,5] ((!y > 10) && (t < ̄t)) U[0,t_1] (x = 1)` | unparseable | - | no | {"formula": "G[0,5] ((!y > 10) && (t < ̄t)) U[0,t_1] (x = 1)"} |
-| 1 | W3199845923:F1:D1 | `F[0,5] (r_x >= 3)` | `F[5,inf] r_x >= 3.0` | different | - | no | {"formula": "F[5,inf] r_x >= 3.0"} |
+| 1 | W3199845923:F1:D1 | `F[0,5] (r_x >= 3)` | `F[5,inf] r_x >= 3.0` | different | incomparable | no | {"formula": "F[5,inf] r_x >= 3.0"} |
 | 1 | W4287819372:F1:D1 | `(sigma_1 > 5) U[0,10] (sigma_2 < 0.2)` | `G[5,10] ((velocity > 5) -> (F[0,10] battery_low_condition)) && (G[0,0.2] (velocity < battery_level))` | unparseable | - | no | {"formula": "G[5,10] ((velocity > 5) -> (F[0,10] battery_low_condition)) && (G[0,0.2] (velocity < battery_level))"} |
 | 1 | W4312994663:F1:D1 | `F[0,5] varphi_B` | `G[5] (F[0,5] in_B)` | unparseable | - | no | {"formula": "G[5] (F[0,5] in_B)"} |
 | 1 | W4318812138:F1:D1 | `F[3,4] pi` | `G[3,4] (pi: true)` | unparseable | - | no | {"formula": "G[3,4] (pi: true)"} |
 | 1 | W4362469730:F3:D1 | `F[0,6] (x_4 <= 10)` | `U[6-] (count_v[4] < 10)` | unparseable | - | no | {"formula": "U[6-] (count_v[4] < 10)"} |
-| 1 | W4386889431:F26:D1 | `G[0,15] (altitude > 0)` | `G[0,15] ((altitude > 0))` | equivalent | - | yes | {"formula": "G[0,15] ((altitude > 0))"} |
-| 1 | W4386889431:F30:D1 | `F[0,10] (x < 5)` | `G[0,10] (x < 5)` | different | - | no | {"formula": "G[0,10] (x < 5)"} |
-| 1 | W4390396230:F7:D1 | `brake U[0,2] no_obstacle` | `G[0,2] (obstacle_in_unsafe_distance < vehicle_position) U[0,1] brake_active` | different | - | no | {"formula": "G[0,2] (obstacle_in_unsafe_distance < vehicle_position) U[0,1] brake_active"} |
+| 1 | W4386889431:F26:D1 | `G[0,15] (altitude > 0)` | `G[0,15] ((altitude > 0))` | equivalent | equivalent | yes | {"formula": "G[0,15] ((altitude > 0))"} |
+| 1 | W4386889431:F30:D1 | `F[0,10] (x < 5)` | `G[0,10] (x < 5)` | different | stronger | no | {"formula": "G[0,10] (x < 5)"} |
+| 1 | W4390396230:F7:D1 | `brake U[0,2] no_obstacle` | `G[0,2] (obstacle_in_unsafe_distance < vehicle_position) U[0,1] brake_active` | different | sat_skipped | no | {"formula": "G[0,2] (obstacle_in_unsafe_distance < vehicle_position) U[0,1] brake_active"} |
 | 1 | W4402366853:F7:D1 | `F[0,10] (v < 2)` | `G[10,inf] (velocity < 2) U[10,10] (therexists x. G[10,10] velocity_of_car(x) < 2))` | unparseable | - | no | {"formula": "G[10,inf] (velocity < 2) U[10,10] (therexists x. G[10,10] velocity_of_car(x) < 2))"} |
-| 1 | W4411552192:F2:D1 | `F[0,200] (speed > 0.5)` | `F[0,200] (speed > 0.5)` | equivalent | - | yes | {"formula": "F[0,200] (speed > 0.5)"} |
+| 1 | W4411552192:F2:D1 | `F[0,200] (speed > 0.5)` | `F[0,200] (speed > 0.5)` | equivalent | equivalent | yes | {"formula": "F[0,200] (speed > 0.5)"} |
 | 1 | W4414808100:F4:D1 | `G[30,630] (theta <= 14.2)` | `G[30,630] (theta < 14.2)` | near | - | yes | {"formula": "G[30,630] (theta < 14.2)"} |
 | 1 | W7123348934:F3:D1 | `G[0,inf] (x_1 < 2)` | `G[1,-2.0] (x_1 <= 2.0)` | unparseable | - | no | {"formula": "G[1,-2.0] (x_1 <= 2.0)"} |
-| 1 | W7140135260:F1:D1 | `G[600,700] (x <= 200)` | `G[600,700] (!((blood_sugar > 200) U[t_low,t_high] (length_of_window > 600) && (length_of_window < 700)))` | different | - | no | {"formula": "G[600,700] (!((blood_sugar > 200) U[t_low,t_high] (length_of_window > 600) && (length_of_window < 700)))"} |
+| 1 | W7140135260:F1:D1 | `G[600,700] (x <= 200)` | `G[600,700] (!((blood_sugar > 200) U[t_low,t_high] (length_of_window > 600) && (length_of_window < 700)))` | different | sat_skipped | no | {"formula": "G[600,700] (!((blood_sugar > 200) U[t_low,t_high] (length_of_window > 600) && (length_of_window < 700)))"} |
 | 1 | W7167737389:F2:D1 | `F[0,10] (x < 10)` | `G[now +10s, now +10*T_steps] (x < 10)` | unparseable | - | no | {"formula": "G[now +10s, now +10*T_steps] (x < 10)"} |
-| 1 | arxiv_1606.06355:F1:D3 | `G[0,4) psi` | `G[0,4] ((pos_x <= 0 && pos_y <= 0) && (pos_x >= -1 && pos_x <= 1 && pos_y >= -1 && pos_x <= 1 && pos_y <= 1))` | different | - | no | {"formula": "G[0,4] ((pos_x <= 0 && pos_y <= 0) && (pos_x >= -1 && pos_x <= 1 && pos_y >= -1 && pos_x <= 1 && pos_y <= 1))"} |
-| 1 | arxiv_1606.06355:F3:D1 | `G[0,4) psi` | `G[0,4] ((pos_x <= 0 && pos_y <= 0) && (pos_x >= -1 && pos_x <= 1 && pos_y >= -1 && pos_x <= 1 && pos_y <= 1))` | different | - | no | {"formula": "G[0,4] ((pos_x <= 0 && pos_y <= 0) && (pos_x >= -1 && pos_x <= 1 && pos_y >= -1 && pos_x <= 1 && pos_y <= 1))"} |
+| 1 | arxiv_1606.06355:F1:D3 | `G[0,4) psi` | `G[0,4] ((pos_x <= 0 && pos_y <= 0) && (pos_x >= -1 && pos_x <= 1 && pos_y >= -1 && pos_x <= 1 && pos_y <= 1))` | different | sat_skipped | no | {"formula": "G[0,4] ((pos_x <= 0 && pos_y <= 0) && (pos_x >= -1 && pos_x <= 1 && pos_y >= -1 && pos_x <= 1 && pos_y <= 1))"} |
+| 1 | arxiv_1606.06355:F3:D1 | `G[0,4) psi` | `G[0,4] ((pos_x <= 0 && pos_y <= 0) && (pos_x >= -1 && pos_x <= 1 && pos_y >= -1 && pos_x <= 1 && pos_y <= 1))` | different | sat_skipped | no | {"formula": "G[0,4] ((pos_x <= 0 && pos_y <= 0) && (pos_x >= -1 && pos_x <= 1 && pos_y >= -1 && pos_x <= 1 && pos_y <= 1))"} |
 | 1 | arxiv_2411.00117:F3:D1 | `true U[5,5] a` | `G[5] (event_a -> a_after_5_units)` | unparseable | - | no | {"formula": "G[5] (event_a -> a_after_5_units)"} |
-| 1 | arxiv_2512.06973:F10:D1 | `F[2,5] Reg_2` | `G[2,5] (Reg_1 && Reg_2)` | different | - | no | {"formula": "G[2,5] (Reg_1 && Reg_2)"} |
-| 1 | arxiv_2609.34270:F1:D1 | `F[0,30] p_goal` | `G[30,T_goal] reach_goal` | different | - | no | {"formula": "G[30,T_goal] reach_goal"} |
+| 1 | arxiv_2512.06973:F10:D1 | `F[2,5] Reg_2` | `G[2,5] (Reg_1 && Reg_2)` | different | sat_skipped | no | {"formula": "G[2,5] (Reg_1 && Reg_2)"} |
+| 1 | arxiv_2609.34270:F1:D1 | `F[0,30] p_goal` | `G[30,T_goal] reach_goal` | different | sat_skipped | no | {"formula": "G[30,T_goal] reach_goal"} |
 | 1 | arxiv_cs_0702120:F1:D1 | `F[3,4] varphi` | `varphi R[3,4]` | unparseable | - | no | {"formula": "varphi R[3,4]"} |
 | 2 | W1511164163:F5:D1 | `G[90,200] ((82 < V_R) && (V_R < 88))` | `F[90,200] (repressors / (1 + const)) R[82 <= (repressors / (1 + c)) < 88]` | unparseable | - | no | {"formula": "F[90,200] (repressors / (1 + const)) R[82 <= (repressors / (1 + c)) < 88]"} |
 | 2 | W2221585980:F13:D1 | `F[0,30] G[0,10] (speed > 100)` | `G[t_start1] (speed > 100) U[t_start1+10s, inf] (speed > 0)` | unparseable | - | no | {"formula": "G[t_start1] (speed > 100) U[t_start1+10s, inf] (speed > 0)"} |
@@ -92,15 +92,15 @@ Per original description (95): every paraphrase correct 0, none 81, some 14.
 | 2 | W2962741219:F4:D1 | `F[0,1] G[0,2] (x > 1)` | `G[0,1] (exists t_1 (0 <= t_1 <= 1) (F[t_1,t_1+2] x > 1))` | unparseable | - | no | {"formula": "G[0,1] (exists t_1 (0 <= t_1 <= 1) (F[t_1,t_1+2] x > 1))"} |
 | 2 | W3008764564:F16:D1 | `G[0,inf] (g_1 U[0,inf] a_1_g)` | `G[t_1] (amber_change_from_green U[t_2,inf] traffic_light_1)` | unparseable | - | no | {"formula": "G[t_1] (amber_change_from_green U[t_2,inf] traffic_light_1)"} |
 | 2 | W3024720992:P1:D1 | `G[0,tau] ((x > c_1) && (y < c_2))` | - | unparseable | - | no | {"formula": "G[0,tau] (x > c_1) && (y < c_2)} |
-| 2 | W3181989132:F13:D1 | `F[0,2] G[0,8] (\|x\| < 0.3)` | `G[2,8] ((x >= -0.3) && (x <= 0.3))` | different | - | no | {"formula": "G[2,8] ((x >= -0.3) && (x <= 0.3))"} |
+| 2 | W3181989132:F13:D1 | `F[0,2] G[0,8] (\|x\| < 0.3)` | `G[2,8] ((x >= -0.3) && (x <= 0.3))` | different | weaker | no | {"formula": "G[2,8] ((x >= -0.3) && (x <= 0.3))"} |
 | 2 | W4386889431:F27:D1 | `G[30,35] ((87 <= pressure) && (pressure <= 87.5))` | `G[87.5,87] (87.5 <= pressure && pressure < 88) && (G[30,35] (pressure <= 87))` | unparseable | - | no | {"formula": "G[87.5,87] (87.5 <= pressure && pressure < 88) && (G[30,35] (pressure <= 87))"} |
-| 2 | W4391020624:F7:D1 | `F[20,42] G[0,3] gamma_C` | `G[20,45] (CHANGER U[0,3] charge_continuous)` | different | - | no | {"formula": "G[20,45] (CHANGER U[0,3] charge_continuous)"} |
+| 2 | W4391020624:F7:D1 | `F[20,42] G[0,3] gamma_C` | `G[20,45] (CHANGER U[0,3] charge_continuous)` | different | sat_skipped | no | {"formula": "G[20,45] (CHANGER U[0,3] charge_continuous)"} |
 | 2 | W4404278136:F6:D1 | `G[0,20] !b` | `G[20,20_002ms] (b && !b_in_20ms)` | unparseable | - | no | {"formula": "G[20,20_002ms] (b && !b_in_20ms)"} |
 | 2 | arxiv_2207.00627:F20:D1 | `F[0,20] (lampOn \|\| fireOn)` | `G[20,60] (lamp_on OR fire_on)` | unparseable | - | no | {"formula": "G[20,60] (lamp_on OR fire_on)"} |
 | 2 | arxiv_2304.03849:F1:D1 | `!(true U[0,2] (\|s\| > 2))` | `G[t] (\|s(t')\| <= 2) U[t',t'+2] (\|s(t')\| <= 2))` | unparseable | - | no | {"formula": "G[t] (\|s(t')\| <= 2) U[t',t'+2] (\|s(t')\| <= 2))"} |
-| 2 | arxiv_2601.13743:F2:D1 | `G[0,30] ((speed < 90) && (RPM < 4000))` | `G[0,30] (speed < 90) && (RPM < 4000)` | different | - | no | {"formula": "G[0,30] (speed < 90) && (RPM < 4000)"} |
+| 2 | arxiv_2601.13743:F2:D1 | `G[0,30] ((speed < 90) && (RPM < 4000))` | `G[0,30] (speed < 90) && (RPM < 4000)` | different | weaker | no | {"formula": "G[0,30] (speed < 90) && (RPM < 4000)"} |
 | 2 | arxiv_2603.06947:F1:D1 | `F[0,10] G[0,5] (S >= alpha)` | `G[t_low,t_high] (S >= alpha) && (F[t_low,t_high+5] exists t_in_interval_S)` | unparseable | - | no | {"formula": "G[t_low,t_high] (S >= alpha) && (F[t_low,t_high+5] exists t_in_interval_S)"} |
-| 2 | arxiv_2604.12092:F1:D1 | `F[0,10] G[0,2] (y >= 5)` | `G[10,11] ((y >= 5) U[0,10] (G[0,3] (y >= 5)))` | different | - | no | {"formula": "G[10,11] ((y >= 5) U[0,10] (G[0,3] (y >= 5)))"} |
+| 2 | arxiv_2604.12092:F1:D1 | `F[0,10] G[0,2] (y >= 5)` | `G[10,11] ((y >= 5) U[0,10] (G[0,3] (y >= 5)))` | different | stronger | no | {"formula": "G[10,11] ((y >= 5) U[0,10] (G[0,3] (y >= 5)))"} |
 | 2 | arxiv_2604.14440:F3:D1 | `F[100,200] G[0,300] (x < 0)` | `G[100,200] (step_n U[300] (x < 0 && !(step_n U[0,399])))` | unparseable | - | no | {"formula": "G[100,200] (step_n U[300] (x < 0 && !(step_n U[0,399])))"} |
 | 2 | arxiv_2607.18731:F1:D1 | `G[55,75] !Danger_Zone` | `G[55,75] (varphi_4 (danger_zone_A))` | unparseable | - | no | {"formula": "G[55,75] (varphi_4 (danger_zone_A))"}   |
 | 2 | arxiv_2609.33287:F11:D1 | `G[0,2] (at_zone -> planner_active)` | `G[0,2] (active (vehicle at parking approach zone)) && (active (parking planner))` | unparseable | - | no | {"formula": "G[0,2] (active (vehicle at parking approach zone)) && (active (parking planner))"} |
@@ -118,7 +118,7 @@ Per original description (95): every paraphrase correct 0, none 81, some 14.
 | 3 | W2626784874:P4:D1 | `(G[t_1,t_2] varphi_1) && (F[t_2,t_3] varphi_2)` | `varphi_1 R[t_1,t_2] varphi_2 U[t_2,t_3]` | unparseable | - | no | {"formula": "varphi_1 R[t_1,t_2] varphi_2 U[t_2,t_3]"} |
 | 3 | W2724829812:F9:D1 | `F[0,inf] (on && (F(0,5] on))` | `G[6] (on_pressed) && (F[0,4] (on_pressed) < G[5])` | unparseable | - | no | {"formula": "G[6] (on_pressed) && (F[0,4] (on_pressed) < G[5])"}   |
 | 3 | W2965407852:F3:D1 | `G[0,inf] ((y <= -10) -> (F[0,2] (y >= 10)))` | - | unparseable | - | no | {"formula": "G[now -2] (y < -10) U[2,now +2] (y > 10)} |
-| 3 | W2972234768:F2:D1 | `(G[0,30] (RPM <= 4000)) && (G[0,30] (Speed <= 100))` | `G[0,30] (RPM < 4000) && (Speed < 100)` | different | - | no | {"formula": "G[0,30] (RPM < 4000) && (Speed < 100)"} |
+| 3 | W2972234768:F2:D1 | `(G[0,30] (RPM <= 4000)) && (G[0,30] (Speed <= 100))` | `G[0,30] (RPM < 4000) && (Speed < 100)` | different | incomparable | no | {"formula": "G[0,30] (RPM < 4000) && (Speed < 100)"} |
 | 3 | W3046650501:F12:D1 | `F[0,inf] G[0,1] ((s > 0.4) && (s < 0.6))` | `phi = F G[0,1] ( (s > 0.4 && s < 0.6) && !(s > 1 && s < 1.1) )` | unparseable | - | no | {"formula": "phi = F G[0,1] ( (s > 0.4 && s < 0.6) && !(s > 1 && s < 1.1) )"}   |
 | 3 | W3166517978:F1:D1 | `G[0,inf] (p -> (true U[0,5] q))` | `G[all_signals] (p U[all_bound] (q follows in G[5,inf] (all_signals -> (F[all_bound] q)))` | unparseable | - | no | {"formula": "G[all_signals] (p U[all_bound] (q follows in G[5,inf] (all_signals -> (F[all_bound] q)))"}   |
 | 3 | W3206558114:F2:D1 | `G[0,inf] !((d_h < 500) && (d_v < 100))` | `∀t G[0,∞] (d_h(t) < 500 && d_v(t) < 100)` | unparseable | - | no | {"formula": "∀t G[0,∞] (d_h(t) < 500 && d_v(t) < 100)"} |
