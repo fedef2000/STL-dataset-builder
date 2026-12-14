@@ -23,7 +23,7 @@ def test_extract_formula_skips_thinking():
 def row(complexity: int, correct: bool, part: str = "test", **extra) -> dict:
     return {"complexity": complexity, "correct": correct, "part": part, "domain": "generic", "formula": "p",
             "level": "equivalent" if correct else "different", "strict_format": True, "sat": None,
-            "id": f"x{complexity}{correct}", "stl": "p", "raw_answer": "{}", "augmented_from": "o"} | extra
+            "id": f"x{complexity}{correct}", "nl": "d", "stl": "p", "raw_answer": "{}", "augmented_from": "o"} | extra
 
 
 def test_accuracy_by_complexity_is_plain_mean():
@@ -45,3 +45,54 @@ def test_summary_and_report_render():
     assert "| m | 1/1 (100%) | 0/1 (0%) | - | 1/1 (100%) | 2/3 (67%) |" in text
     report = evaluate.report("no-such-model", rows)
     assert "## Test" in report and "## Paraphrases" in report and "## The answers (test)" in report
+
+
+def test_outcome():
+    assert evaluate.outcome(row(1, True)) == "correct"
+    assert evaluate.outcome(row(1, False)) == "wrong formula"
+    assert evaluate.outcome(row(1, False, level="unparseable")) == "unreadable formula"
+    assert evaluate.outcome(row(1, False, formula=None, level="unparseable")) == "no formula"
+
+
+def test_export_sheets():
+    rows = [row(1, True, nl="orig", id="o", formula="F p"),
+            row(2, False, id="t2", formula=None, level="unparseable", raw_answer="I think it is eventually p"),
+            row(1, True, "paraphrases", id="o:A1", nl="para", formula="F[0,1] p", augmented_from="o"),
+            row(1, False, "paraphrases", id="o:A2")]
+    sheets = evaluate.export_sheets({"m": rows})
+    (_, correct), (_, paraphrases), (columns, every) = (sheets[s] for s in
+                                                        ("correct answers", "correct paraphrases", "all answers"))
+    assert correct == [["m", "o", 1, "orig", "p", "F p"]]
+    # the correct paraphrase next to its original and the model's answer to it
+    assert paraphrases == [["m", "o:A1", 1, "para", "p", "F[0,1] p", "orig", "F p", "yes"]]
+    assert len(every) == 4 and [r[-1] for r in every] == ["correct", "no formula", "correct", "wrong formula"]
+    # no formula: the whole answer
+    assert every[1][6] == "I think it is eventually p" and len(columns) == len(every[0])
+
+
+def test_export_writes_xlsx(tmp_path):
+    from openpyxl import load_workbook
+    rows = [row(1, True, id="o", formula="F p"), row(1, True, "paraphrases", id="o:A1", augmented_from="o")]
+    counts = evaluate.export({"m": rows}, tmp_path / "a.xlsx")
+    assert counts == {"correct answers": 1, "correct paraphrases": 1, "all answers": 2}
+    book = load_workbook(tmp_path / "a.xlsx")
+    assert book.sheetnames == ["correct answers", "correct paraphrases", "all answers"]
+    assert book["all answers"]["H2"].value == "correct"
+
+
+def test_reason_and_summary_why_wrong():
+    none = dict(formula=None, level="unparseable")
+    assert evaluate.reason(row(1, False, cut=True, **none)) == "no formula: cut at the token limit"
+    assert evaluate.reason(row(1, False, cut=False, **none)) == "no formula: broken JSON"
+    assert evaluate.reason(row(1, False, level="unparseable")) == "unreadable formula"
+    rows = [row(1, True), row(1, False), row(2, False, cut=True, **none), row(3, False, **none)]
+    text = evaluate.summary({"m": rows})
+    assert "## Why the answers are wrong" in text
+    assert "| m | 4 | 1 (25%) | 1 (25%) | 0 (0%) | 1 (25%) | 1 (25%) |" in text
+
+
+def test_cut():
+    settings = {"max_new_tokens": 256}
+    assert evaluate.cut({"output_tokens": 256, "settings": settings})
+    assert not evaluate.cut({"output_tokens": 40, "settings": settings})
+    assert not evaluate.cut({"output_tokens": 256})

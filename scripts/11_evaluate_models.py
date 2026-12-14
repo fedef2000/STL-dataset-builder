@@ -5,6 +5,7 @@ round trip's prompt and writes the formula; the comparator and stlsat say whethe
     python scripts/11_evaluate_models.py generate --model PATH/Luciole-1B-Instruct-1.1             # the test
     python scripts/11_evaluate_models.py generate --model PATH/Luciole-1B-Instruct-1.1 --part all  # also paraphrases
     python scripts/11_evaluate_models.py score                      # data/evaluation/: every model with answers
+    python scripts/11_evaluate_models.py export                     # data/evaluation/answers.xlsx alone
 
 generate runs the model locally with transformers (CPU, or a GPU when torch sees one), in its own environment:
 .venv-eval/bin/python (torch, transformers, and requirements.txt). Answers go to data/processed/evaluation/<model>.jsonl
@@ -35,10 +36,15 @@ def main():
     sc = sub.add_parser("score", help="results and reports of the models with stored answers")
     sc.add_argument("--model", action="append", help="only this model (folder name); repeatable")
     sc.add_argument("--no-sat", action="store_true", help="without stlsat (the comparator only)")
+    sub.add_parser("export", help="data/evaluation/answers.xlsx from the results already scored")
     args = parser.parse_args()
     if args.command == "generate":
         parts = ["test", "paraphrases"] if args.part == "all" else [args.part]
         evaluate.generate(args.model, parts, args.limit, args.dtype, args.max_new_tokens)
+    elif args.command == "export":
+        for sheet, n in evaluate.export().items():
+            print(f"{sheet}: {n} rows")
+        print(f"Written to {evaluate.XLSX.relative_to(BASE_DIR)}")
     else:
         scored = evaluate.write(args.model, use_sat=not args.no_sat)
         for model, rows in scored.items():

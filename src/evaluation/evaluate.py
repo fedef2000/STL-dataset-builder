@@ -8,7 +8,10 @@ different). First use: the base models (Luciole, before any fine-tuning), on thi
                tracked); a run makes only the answers not stored yet, so an interrupted run goes on where it stopped.
                Greedy decoding (no sampling); generation stops as soon as the answer holds a complete JSON object
                with "formula" (small models go on with notes after it).
-    score      data/evaluation/<model>/results.jsonl and report.md, and data/evaluation/summary.md (every model).
+    score      data/evaluation/<model>/results.jsonl and report.md, and data/evaluation/summary.md and answers.xlsx
+               (every model).
+    export     answers.xlsx alone, from the results already written: the correct answers of the test, the correct
+               paraphrases next to their original, every answer with its outcome.
 
 Reading an answer (extract_formula): text inside <think> ... </think> is left out; the formula is that of the first
 JSON object with a non-empty "formula", wherever it is. `strict_format` says whether the answer is only that JSON
@@ -27,7 +30,7 @@ import time
 from pathlib import Path
 
 from config import DATA_DIR, PROCESSED_DIR
-from src.dataset.sets import read_jsonl, write_jsonl
+from src.dataset.sets import ILLEGAL_XML, read_jsonl, write_jsonl
 from src.dataset.testset import QUOTA, TEST_DIR
 from src.evaluation import roundtrip
 from src.evaluation.compare import compare
@@ -94,11 +97,18 @@ class TransformersModel:
         from transformers import AutoModelForCausalLM, AutoTokenizer
         self.torch = torch
         self.tokenizer = AutoTokenizer.from_pretrained(path)
-        self.model = AutoModelForCausalLM.from_pretrained(path, dtype=getattr(torch, dtype), trust_remote_code=True)
+        # transformers' own implementation first: the code shipped with a model may need GPU-only libraries
+        # (Luciole-8B-Instruct's modeling_nemotron_h.py imports mamba_ssm), while transformers' nemotron_h runs on CPU
+        try:
+            self.model = AutoModelForCausalLM.from_pretrained(path, dtype=getattr(torch, dtype), trust_remote_code=False)
+            self.remote_code = False
+        except ValueError:   # an architecture transformers doesn't know: the model's own code
+            self.model = AutoModelForCausalLM.from_pretrained(path, dtype=getattr(torch, dtype), trust_remote_code=True)
+            self.remote_code = True
         self.model.eval()
         self.max_new_tokens = max_new_tokens
         self.settings = {"backend": "transformers", "dtype": dtype, "decoding": "greedy",
-                         "max_new_tokens": max_new_tokens}
+                         "max_new_tokens": max_new_tokens, "model_code": "own" if self.remote_code else "transformers"}
         self.prefix, self.cache = None, None
 
     def _ids(self, messages: list[dict]):
@@ -184,6 +194,12 @@ def generate(model_path: str, parts: list[str], limit: int | None = None, dtype:
 
 # ---------------------------------------------------------------- scoring
 
+def cut(answer: dict) -> bool:
+    """The answer stopped at the token limit (max_new_tokens), the model still writing, rather than by itself."""
+    limit = (answer.get("settings") or {}).get("max_new_tokens")
+    return bool(limit) and (answer.get("output_tokens") or 0) >= limit
+
+
 def score(model: str, use_sat: bool = True, workers: int = 8) -> list[dict]:
     """One row per description answered: the answer, the comparator's level, stlsat's outcome, correct."""
     stored = read_answers(model)
@@ -204,7 +220,8 @@ def score(model: str, use_sat: bool = True, workers: int = 8) -> list[dict]:
                      "augmented_from": item["augmented_from"], "complexity": item["complexity"],
                      "domain": item["domain"], "nl": item["nl"], "stl": item["stl"], "stl_flag": None,
                      "raw_answer": answer["raw_answer"], "strict_format": answer["strict_format"],
-                     "seconds": answer.get("seconds"), "models": {model: v}})
+                     "seconds": answer.get("seconds"), "output_tokens": answer.get("output_tokens"),
+                     "cut": cut(answer), "models": {model: v}})
     if use_sat:
         roundtrip.add_sat(rows, references, workers)
     out = []
@@ -320,7 +337,34 @@ def summary(models: dict[str, list[dict]]) -> str:
                      f"{'-' if macro is None else f'{macro:.1%}'} | "
                      f"{_pct(sum(r['correct'] for r in para), len(para))} | "
                      f"{'-' if para_macro is None else f'{para_macro:.1%}'} |")
-    return "\n".join(lines) + "\n"
+    lines += ["", "## Why the answers are wrong", "",
+              "Each answer by its outcome (share of the answers given). Wrong formula: stlgen reads it, but it is not "
+              "the dataset's formula (comparator and stlsat). Unreadable formula: the answer has a formula, but stlgen "
+              "can't read it (made-up notation, quantifiers, `x(t)`, ...). No formula, cut at the token limit: the "
+              "model was still writing (mostly prose) when it reached its limit of new tokens. No formula, broken "
+              "JSON: the model stopped by itself, but no JSON with a formula can be read in its answer.", ""]
+    for part in PARTS:
+        lines += [f"### {'Test' if part == 'test' else 'Paraphrases'}", "",
+                  "| Model | answers | " + " | ".join(REASONS) + " |", "|---|---|" + "---|" * len(REASONS)]
+        for model, rows in sorted(models.items()):
+            rs = [r for r in rows if r["part"] == part]
+            counts = [sum(reason(r) == name for r in rs) for name in REASONS]
+            lines.append(f"| {model} | {len(rs)} | " + " | ".join(
+                f"{n} ({n / len(rs):.0%})" if rs else "-" for n in counts) + " |")
+        lines.append("")
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+REASONS = ("correct", "wrong formula", "unreadable formula", "no formula: cut at the token limit",
+           "no formula: broken JSON")
+
+
+def reason(row: dict) -> str:
+    """The outcome (outcome()), with no formula split by why: cut at the token limit, or a JSON that can't be read."""
+    o = outcome(row)
+    if o != "no formula":
+        return o
+    return "no formula: cut at the token limit" if row.get("cut") else "no formula: broken JSON"
 
 
 def write(models: list[str] | None = None, use_sat: bool = True) -> dict[str, list[dict]]:
@@ -339,4 +383,84 @@ def write(models: list[str] | None = None, use_sat: bool = True) -> dict[str, li
         every = {p.name: read_jsonl(p / "results.jsonl") for p in RESULTS_DIR.iterdir()
                  if (p / "results.jsonl").exists()}
         (RESULTS_DIR / "summary.md").write_text(summary(every), encoding="utf-8")
+        export(every)
     return scored
+
+
+# ---------------------------------------------------------------- the answers as a spreadsheet
+
+XLSX = RESULTS_DIR / "answers.xlsx"
+OUTCOMES = ("correct", "wrong formula", "unreadable formula", "no formula")
+
+
+def outcome(row: dict) -> str:
+    """correct; or wrong: a formula stlgen reads but not the dataset's, one it can't read, or no formula at all."""
+    if row["correct"]:
+        return "correct"
+    if row["formula"] is None:
+        return "no formula"
+    return "unreadable formula" if row["level"] == "unparseable" else "wrong formula"
+
+
+def answer_text(row: dict) -> str:
+    """The formula the model wrote, or its whole answer when there is no formula in it."""
+    return row["formula"] if row["formula"] is not None else row["raw_answer"]
+
+
+def export_sheets(models: dict[str, list[dict]]) -> dict[str, tuple[list[tuple[str, int]], list[list]]]:
+    """sheet -> (columns as (header, width), rows): the correct answers of the test, the correct paraphrases next to
+    their original and the model's answer to it, and every answer with its outcome."""
+    correct, paraphrases, every = [], [], []
+    for model, rows in sorted(models.items()):
+        order = sorted(rows, key=lambda r: (r["part"] != "test", r["complexity"], r["id"]))
+        test = {r["id"]: r for r in rows if r["part"] == "test"}
+        for r in order:
+            every.append([model, r["part"], r["id"], r["complexity"], r["nl"], r["stl"], answer_text(r), outcome(r)])
+            if r["correct"] and r["part"] == "test":
+                correct.append([model, r["id"], r["complexity"], r["nl"], r["stl"], r["formula"]])
+            if r["correct"] and r["part"] == "paraphrases":
+                o = test.get(r["augmented_from"])
+                correct_o = "not answered" if o is None else ("yes" if o["correct"] else "no")
+                paraphrases.append([model, r["id"], r["complexity"], r["nl"], r["stl"], r["formula"],
+                                    o["nl"] if o else "", answer_text(o) if o else "", correct_o])
+    base = [("model", 24), ("id", 26), ("complexity", 11), ("description", 60), ("dataset's formula", 40)]
+    return {
+        "correct answers": (base + [("model's formula", 40)], correct),
+        "correct paraphrases": (base[:3] + [("paraphrase", 60), ("dataset's formula", 40), ("model's formula", 40),
+                                            ("original description", 60), ("model's answer to the original", 40),
+                                            ("original correct", 12)], paraphrases),
+        "all answers": (base[:1] + [("part", 12)] + base[1:] + [("model's answer", 60), ("outcome", 18)], every),
+    }
+
+
+def export(models: dict[str, list[dict]] | None = None, path: Path = XLSX) -> dict[str, int]:
+    """data/evaluation/answers.xlsx from the results of every model scored (default). Returns the rows per sheet."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font
+    from openpyxl.utils import get_column_letter
+
+    if models is None:
+        models = {p.name: read_jsonl(p / "results.jsonl") for p in RESULTS_DIR.iterdir()
+                  if (p / "results.jsonl").exists()}
+    book = Workbook()
+    book.remove(book.active)
+    wrap = Alignment(wrap_text=True, vertical="top")
+    counts = {}
+    for title, (columns, rows) in export_sheets(models).items():
+        sheet = book.create_sheet(title)
+        sheet.append([header for header, _ in columns])
+        for cell in sheet[1]:
+            cell.font = Font(bold=True)
+        for row in rows:
+            sheet.append([v if isinstance(v, int) else ILLEGAL_XML.sub("", str(v)) for v in row])
+        for i, (_, width) in enumerate(columns, 1):
+            sheet.column_dimensions[get_column_letter(i)].width = width
+        for line in sheet.iter_rows(min_row=2):
+            for cell in line:
+                cell.alignment = wrap
+        sheet.freeze_panes = "B2"
+        sheet.auto_filter.ref = sheet.dimensions
+        counts[title] = len(rows)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    book.save(path)
+    return counts
