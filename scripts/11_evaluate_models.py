@@ -7,8 +7,9 @@ round trip's prompt and writes the formula; the comparator and stlsat say whethe
     python scripts/11_evaluate_models.py score                      # data/evaluation/: every model with answers
     python scripts/11_evaluate_models.py export                     # data/evaluation/answers.xlsx alone
 
-generate runs the model locally with transformers (CPU, or a GPU when torch sees one), in its own environment:
-.venv-eval/bin/python (torch, transformers, and requirements.txt). Answers go to data/processed/evaluation/<model>.jsonl
+generate runs the model locally with transformers, in its own environment: .venv-eval/bin/python (torch,
+transformers, and requirements.txt). With GPUs (the HPC: scripts/hpc/11_generate.sbatch) the model is spread over all
+of them, in bfloat16; without, it runs on CPU in float32. Answers go to data/processed/evaluation/<model>.jsonl
 as they arrive: run it again to go on after a stop. score needs stlgen with the parse command and stlsat (as step 8).
 """
 import argparse
@@ -31,7 +32,7 @@ def main():
     gen.add_argument("--part", choices=["test", "paraphrases", "all"], default="test",
                      help="test (default), paraphrases, or all (test first)")
     gen.add_argument("--limit", type=int, help="answer at most N descriptions (a trial)")
-    gen.add_argument("--dtype", default="float32", help="float32 (default, CPU) or bfloat16 (GPU)")
+    gen.add_argument("--dtype", help="float32 or bfloat16 (default: bfloat16 on GPU, float32 on CPU)")
     gen.add_argument("--max-new-tokens", type=int, default=evaluate.MAX_NEW_TOKENS)
     sc = sub.add_parser("score", help="results and reports of the models with stored answers")
     sc.add_argument("--model", action="append", help="only this model (folder name); repeatable")

@@ -62,10 +62,40 @@ def answers_path(model: str) -> Path:
     return ANSWERS_DIR / f"{model}.jsonl"
 
 
+def _answer_lines(path: Path) -> tuple[list[dict], bool]:
+    """(the answers of a file, whether its last line is cut). A job stopped while writing (the HPC's jobs can be
+    stopped and requeued at any time) leaves its last line cut: that line is not an answer. A broken line elsewhere
+    is an error."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    rows, last_cut = [], False
+    for n, line in enumerate(lines):
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            if n != len(lines) - 1:
+                raise
+            last_cut = True
+    return rows, last_cut
+
+
 def read_answers(model: str) -> dict[str, dict]:
     """id -> the stored answer of the model (the last one, when stored twice)."""
     path = answers_path(model)
-    return {r["id"]: r for r in read_jsonl(path)} if path.exists() else {}
+    return {r["id"]: r for r in _answer_lines(path)[0]} if path.exists() else {}
+
+
+def drop_cut_line(path: Path) -> bool:
+    """Rewrites the file without its last line when that line is cut (so that the next answer starts on a line of
+    its own); -> whether it was."""
+    if not path.exists():
+        return False
+    rows, last_cut = _answer_lines(path)
+    text = path.read_text(encoding="utf-8")
+    if last_cut or (text and not text.endswith("\n")):   # also a whole answer stopped before its newline
+        write_jsonl(rows, path)
+    return last_cut
 
 
 def extract_formula(text: str) -> tuple[str | None, bool]:
@@ -92,23 +122,30 @@ class TransformersModel:
     which on CPU takes most of the time otherwise. Models whose cache can't be copied (none known yet) read the
     whole prompt each time."""
 
-    def __init__(self, path: str, dtype: str = "float32", max_new_tokens: int = MAX_NEW_TOKENS):
+    def __init__(self, path: str, dtype: str | None = None, max_new_tokens: int = MAX_NEW_TOKENS):
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
         self.torch = torch
         self.tokenizer = AutoTokenizer.from_pretrained(path)
+        # on GPUs (the HPC) the model is spread over every GPU the job has (device_map "auto", needs accelerate),
+        # in bfloat16; without a GPU it stays on CPU, in float32
+        gpus = torch.cuda.device_count() if torch.cuda.is_available() else 0
+        dtype = dtype or ("bfloat16" if gpus else "float32")
+        load = {"dtype": getattr(torch, dtype)} | ({"device_map": "auto"} if gpus else {})
         # transformers' own implementation first: the code shipped with a model may need GPU-only libraries
         # (Luciole-8B-Instruct's modeling_nemotron_h.py imports mamba_ssm), while transformers' nemotron_h runs on CPU
         try:
-            self.model = AutoModelForCausalLM.from_pretrained(path, dtype=getattr(torch, dtype), trust_remote_code=False)
+            self.model = AutoModelForCausalLM.from_pretrained(path, trust_remote_code=False, **load)
             self.remote_code = False
         except ValueError:   # an architecture transformers doesn't know: the model's own code
-            self.model = AutoModelForCausalLM.from_pretrained(path, dtype=getattr(torch, dtype), trust_remote_code=True)
+            self.model = AutoModelForCausalLM.from_pretrained(path, trust_remote_code=True, **load)
             self.remote_code = True
         self.model.eval()
+        self.device = self.model.device   # where the inputs go (the first GPU when the model is spread)
         self.max_new_tokens = max_new_tokens
         self.settings = {"backend": "transformers", "dtype": dtype, "decoding": "greedy",
-                         "max_new_tokens": max_new_tokens, "model_code": "own" if self.remote_code else "transformers"}
+                         "max_new_tokens": max_new_tokens, "model_code": "own" if self.remote_code else "transformers",
+                         "device": f"cuda x{gpus} ({torch.cuda.get_device_name(0)})" if gpus else "cpu"}
         self.prefix, self.cache = None, None
 
     def _ids(self, messages: list[dict]):
@@ -129,7 +166,7 @@ class TransformersModel:
         self.prefix = a[: n - 1]
         try:
             with self.torch.no_grad():
-                self.cache = self.model(self.prefix.unsqueeze(0), use_cache=True).past_key_values
+                self.cache = self.model(self.prefix.unsqueeze(0).to(self.device), use_cache=True).past_key_values
         except Exception:   # a model whose cache can't be built this way: no reuse
             self.prefix, self.cache = None, None
 
@@ -151,19 +188,22 @@ class TransformersModel:
         if cached:
             kwargs["past_key_values"] = copy.deepcopy(self.cache)
         started = time.time()
+        ids = ids.to(self.device)   # compared with the prefix above on CPU, where both are
         with self.torch.no_grad():
             out = self.model.generate(input_ids=ids, attention_mask=self.torch.ones_like(ids), **kwargs)
-        new = out[0, start:]
+        new = out[0, start:].cpu()
         return {"raw_answer": tokenizer.decode(new, skip_special_tokens=True), "prompt_tokens": int(start),
                 "output_tokens": int(len(new)), "seconds": round(time.time() - started, 2),
                 "prefix_cached": cached}
 
 
-def generate(model_path: str, parts: list[str], limit: int | None = None, dtype: str = "float32",
+def generate(model_path: str, parts: list[str], limit: int | None = None, dtype: str | None = None,
              max_new_tokens: int = MAX_NEW_TOKENS) -> None:
     """Answers of the model (a local folder) to every description of the parts not answered yet, appended to
-    data/processed/evaluation/<folder name>.jsonl one by one."""
+    data/processed/evaluation/<folder name>.jsonl one by one. dtype: None for bfloat16 on GPU, float32 on CPU."""
     name = Path(model_path).name
+    if drop_cut_line(answers_path(name)):
+        print(f"{name}: the last line of {answers_path(name).name} was cut (a stopped run): left out")
     todo_all = [i for part in parts for i in items(part)]
     stored = read_answers(name)
     todo = [i for i in todo_all if stored.get(i["id"], {}).get("key") != i["key"]]

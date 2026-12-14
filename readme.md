@@ -157,6 +157,8 @@ STL_dataset_builder/
     ├── 09_augment_dataset.py          # Step 9: Paraphrase the pairs of set 1
     ├── 10_build_test_set.py           # Step 10: Draw the test set from set 1 (frozen after the first run)
     ├── 11_evaluate_models.py          # Step 11: Answers of a local model on the test set, then their score
+    ├── hpc/
+    │   └── 11_generate.sbatch         # Step 11's answers on the HPC's GPUs (Slurm job, one model)
     ├── inspect_extractions.py         # Prints the undecided formulas and the answers that failed a check, to read
     ├── inspect_normalization.py       # Writes the formulas of step 6 as CSV files (unpaired, paired), to check the translation by eye
     ├── migrate_corpus_lookups.py      # One-off: rebuilt the enrichment lookups of the corpus from the log (already run)
@@ -890,6 +892,15 @@ A model reads each description of the test set and writes its formula; the answe
 ```
 
 `generate` runs the model locally with `transformers`, in its own environment `.venv-eval` (not tracked; `torch` for CPU from `https://download.pytorch.org/whl/cpu`, `transformers`, and `requirements.txt`). The prompt is the round trip's (`roundtrip.build_messages`: the grammar of `stlgen`, the conventions, four examples, an answer in JSON), written with the model's own chat template. Decoding is greedy, at most 256 new tokens, and stops as soon as the answer holds a complete JSON object with `formula`: small models go on with notes after it. The prompt's first ~1,000 tokens (the system prompt) are the same for every description: they are read once and their cache is reused, which on CPU cuts the time per answer from ~20-50 s to ~5-10 s (Luciole-1B, fp32 on an i7-1265U; the answers are the same). Each answer is appended to `data/processed/evaluation/<model folder>.jsonl` as it arrives (with the settings, the time and the tokens), so a stopped run goes on where it stopped; an answer is asked again only when the prompt changes.
+
+**On the HPC (GPUs).** When `torch` sees GPUs, `generate` spreads the model over all of them (`device_map="auto"`, needs `accelerate`) in `bfloat16`; without, it runs on CPU in `float32` (`--dtype` overrides either). The settings of each answer record the device (`cpu`, or `cuda xN (GPU name)`) and the dtype. `scripts/hpc/11_generate.sbatch` runs `generate` for one model as a Slurm job (partition `owner_dse`, account `dse`, qos `batch`, requeued when preempted: it goes on where it stopped; a last line cut by the stop is left out), in the conda environment `stl-eval` of the module `Miniforge3/24.11.3-0` (`torch` built for CUDA 12.8, `transformers` 5.26.0 as in `.venv-eval`, `accelerate`, `requests`). The GPUs by the model's size, bfloat16 weights in 24 GB per RTX 3090:
+
+```bash
+sbatch --gres=gpu:3090:2 scripts/hpc/11_generate.sbatch /gpfs/.../models/Luciole-14B-KD-Math-Instruct-1.1   # from the repository's root
+sbatch --gres=gpu:3090:4 scripts/hpc/11_generate.sbatch /gpfs/.../models/Luciole-23B-Instruct-1.1
+```
+
+The answers (`data/processed/evaluation/<model>.jsonl`) are then copied to the same path on the PC, where `score` runs (stlgen and stlsat are not needed on the HPC). The HPC must have the same commit: an answer is tied to its prompt (`key`).
 
 `score` (needs `stlgen parse` and stlsat, as step 8) reads each answer: text inside `<think> ... </think>` is left out, and the formula is that of the first JSON object with a non-empty `formula`; `strict_format` says whether the answer is the JSON alone (since generation stops when the JSON closes, only text before it counts against). An answer is **correct** when it is a match of the round trip: level `equivalent`, `renamed` or `near`, or the same meaning for stlsat. It writes `data/evaluation/<model>/results.jsonl` (one row per description: the answer, its level, stlsat's outcome, `correct`) and `report.md` (per part, test and paraphrases: correct and strict format per complexity, the plain mean of the four complexities, the levels, generic against specific domain; for the paraphrases, how many originals have all, none or some of them right; every answer of the test, to read), and `data/evaluation/summary.md`: one line per model, then **why the answers are wrong**, per part and model: `correct`, `wrong formula` (stlgen reads it, but it isn't the dataset's), `unreadable formula` (stlgen can't read it), `no formula: cut at the token limit` (the model was still writing at `max_new_tokens`), `no formula: broken JSON` (the model stopped by itself, but no JSON with a formula can be read). `results.jsonl` keeps `output_tokens` and `cut` (stopped at the token limit) for that.
 

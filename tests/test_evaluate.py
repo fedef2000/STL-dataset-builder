@@ -96,3 +96,23 @@ def test_cut():
     assert evaluate.cut({"output_tokens": 256, "settings": settings})
     assert not evaluate.cut({"output_tokens": 40, "settings": settings})
     assert not evaluate.cut({"output_tokens": 256})
+
+
+def test_cut_last_line_is_left_out(tmp_path):
+    """A job stopped while writing leaves its last line cut: it is not an answer, and is removed before the next
+    answer is appended; a broken line elsewhere is an error."""
+    import json
+    import pytest
+    path = tmp_path / "model.jsonl"
+    path.write_text(json.dumps({"id": "a"}) + "\n" + '{"id": "b", "raw', encoding="utf-8")
+    assert [r["id"] for r in evaluate._answer_lines(path)[0]] == ["a"]
+    assert evaluate.drop_cut_line(path)
+    assert path.read_text(encoding="utf-8") == json.dumps({"id": "a"}) + "\n"
+    assert not evaluate.drop_cut_line(path)
+    # a whole answer stopped before its newline gets one
+    path.write_text(json.dumps({"id": "a"}), encoding="utf-8")
+    assert not evaluate.drop_cut_line(path)
+    assert path.read_text(encoding="utf-8").endswith("\n")
+    path.write_text('{"id": "a", "raw\n' + json.dumps({"id": "b"}) + "\n", encoding="utf-8")
+    with pytest.raises(json.JSONDecodeError):
+        evaluate._answer_lines(path)
