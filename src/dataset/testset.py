@@ -24,6 +24,20 @@ description added to set 1 later whose formula falls in a drawn class joins the 
 Paraphrases (step 9) of the test's descriptions go to paraphrases.jsonl, a separate part of the test (robustness: the
 same formula worded otherwise); they leave training with their original. Sets 2 and 3 are not looked at yet: which of
 their rows fall in a test class is decided when they are regenerated.
+
+Alternatives (2026-12-15). A description can be read in more than one way (W4290087497:F2:D1: "within 10 s after 3 s"
+is [3,10] or [3,13]; a percentage written as a fraction). The other formulas a model may write for it are kept by
+hand in alternatives.jsonl (tracked), one line per description, original or paraphrase:
+
+    id             the description (<record id>:D<n>, or <record id>:D<n>:A<n> for a paraphrase)
+    alternatives   the other formulas accepted, in the dataset's syntax; each must parse with stlgen
+    note           why the description is ambiguous, in a few words
+    stl_before     the dataset's formula when the alternatives were written, to notice if it changes later
+
+They are written into test.jsonl and paraphrases.jsonl as `alternatives` (an empty list for the others), and step 11
+counts an answer correct when it matches the formula or one of them. A paraphrase doesn't take its original's
+alternatives: it may have settled the ambiguity (the paraphrases of W4290087497:F2:D1 say "3 to 10 s after"), so each
+paraphrase that keeps it is listed on its own. Only the test has alternatives: training and validation don't.
 """
 import collections
 import json
@@ -37,6 +51,7 @@ from src.evaluation.stlgen import parse_many
 
 TEST_DIR = DATASET_DIR / "test"
 SELECTION = TEST_DIR / "selection.json"
+ALTERNATIVES = TEST_DIR / "alternatives.jsonl"
 SEED = 20261207
 QUOTA = {1: 30, 2: 25, 3: 25, 4: 15}    # descriptions per complexity (4 = 4 operators or more)
 MAX_CLASS = 5                           # a class with more descriptions of set 1 is never drawn
@@ -128,6 +143,41 @@ def test_rows(originals: list[dict], paraphrases: list[dict], test_keys: set[str
     return test, para
 
 
+def read_alternatives(path: Path = ALTERNATIVES) -> dict[str, dict]:
+    """id -> its line of alternatives.jsonl; {} without the file."""
+    return {d["id"]: d for d in read_jsonl(path)} if path.exists() else {}
+
+
+def apply_alternatives(test: list[dict], para: list[dict], alternatives: dict[str, dict],
+                       parsed: dict[str, dict]) -> list[str]:
+    """
+    Gives every row of the test and of the paraphrases its `alternatives` (in place), and returns the warnings: an id
+    not in the test, a formula changed since (stl_before), an alternative stlgen can't read or the same text as the
+    formula (left out). `parsed`: stlgen's answer for each alternative.
+    """
+    warnings = []
+    rows = {r["id"]: r for r in test + para}
+    for r in rows.values():
+        r["alternatives"] = []
+    for identifier, entry in sorted(alternatives.items()):
+        row = rows.get(identifier)
+        if row is None:
+            warnings.append(f"{identifier}: not in the test (alternatives.jsonl)")
+            continue
+        if entry.get("stl_before") and entry["stl_before"] != row["stl"]:
+            warnings.append(f"{identifier}: the formula is now {row['stl']!r}, was {entry['stl_before']!r} "
+                            "when its alternatives were written")
+        for stl in entry["alternatives"]:
+            if stl == row["stl"]:
+                warnings.append(f"{identifier}: alternative {stl!r} is the formula itself (left out)")
+            elif not parsed[stl]["ok"]:
+                warnings.append(f"{identifier}: alternative {stl!r} doesn't parse (left out): "
+                                f"{parsed[stl]['error'][:120]}")
+            elif stl not in row["alternatives"]:
+                row["alternatives"].append(stl)
+    return warnings
+
+
 def build(resample: bool = False) -> dict:
     """Draws (or reads) the test and writes data/dataset/test/: test.jsonl, paraphrases.jsonl, selection.json,
     report.md. -> what the report needs."""
@@ -146,10 +196,14 @@ def build(resample: bool = False) -> dict:
         test_keys, missing = selected_keys(selection, originals, keys)
         drawn_now = False
     test, para = test_rows(originals, paraphrases, test_keys, keys)
+    alternatives = read_alternatives()
+    texts = sorted({stl for entry in alternatives.values() for stl in entry["alternatives"]})
+    alternative_warnings = apply_alternatives(test, para, alternatives, parse_many({t: t for t in texts}))
     write_jsonl(test, TEST_DIR / "test.jsonl")
     write_jsonl(para, TEST_DIR / "paraphrases.jsonl")
     info = {"originals": originals, "paraphrases": paraphrases, "groups": groups, "keys": keys,
-            "test": test, "para": para, "test_keys": test_keys, "missing": missing, "drawn_now": drawn_now}
+            "test": test, "para": para, "test_keys": test_keys, "missing": missing, "drawn_now": drawn_now,
+            "alternative_warnings": alternative_warnings}
     (TEST_DIR / "report.md").write_text(report(info), encoding="utf-8")
     return info
 
@@ -198,6 +252,17 @@ def report(info: dict) -> str:
         lines.append(f"| {c if c < 4 else '4+'} | {generic} | {len(t) - generic} |")
     all_generic = sum(r["domain"] == "generic" for r in originals)
     lines += ["", f"Set 1 as a whole: {all_generic} generic, {len(originals) - all_generic} specific.", ""]
+    with_alternatives = [r for r in test + para if r["alternatives"]]
+    lines += ["## Alternatives", "",
+              f"Descriptions with other accepted formulas (`alternatives.jsonl`, written by hand): "
+              f"{sum(bool(r['alternatives']) for r in test)} of the test, "
+              f"{sum(bool(r['alternatives']) for r in para)} paraphrases.", ""]
+    if with_alternatives:
+        lines += ["| id | formula | alternatives |", "|---|---|---|"]
+        for r in with_alternatives:
+            lines.append(f"| {r['id']} | `{_cell(r['stl'])}` | "
+                         + "<br>".join(f"`{_cell(a)}`" for a in r["alternatives"]) + " |")
+        lines.append("")
     lines += ["## The descriptions", "", "| Complexity | id | formula | description |", "|---|---|---|---|"]
     for r in sorted(test, key=lambda r: (r["complexity"], r["pattern"], r["id"])):
         lines.append(f"| {r['complexity'] if r['complexity'] < 4 else '4+'} | {r['id']} | `{_cell(r['stl'])}` | "

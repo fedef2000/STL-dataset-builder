@@ -30,12 +30,12 @@ Generic domain: 21/43 (49%); specific: 12/52 (23%).
 | Complexity | Correct | Answer in strict format | No formula found | Formula stlgen can't read |
 |---|---|---|---|---|
 | 1 | 111/176 (63%) | 172/176 (98%) | 2 | 29 |
-| 2 | 48/139 (35%) | 138/139 (99%) | 0 | 40 |
+| 2 | 53/139 (38%) | 138/139 (99%) | 0 | 40 |
 | 3 | 51/141 (36%) | 140/141 (99%) | 0 | 27 |
 | 4+ | 20/88 (23%) | 88/88 (100%) | 0 | 23 |
-| all | 230/544 (42%) | 538/544 (99%) | 2 | 119 |
+| all | 235/544 (43%) | 538/544 (99%) | 2 | 119 |
 
-Mean over complexities: **39.1%**.
+Mean over complexities: **40.0%**.
 
 | Complexity | equivalent | renamed | near | different | unparseable | of the different, same meaning for stlsat |
 |---|---|---|---|---|---|---|
@@ -44,9 +44,9 @@ Mean over complexities: **39.1%**.
 | 3 | 24 | 13 | 14 | 63 | 27 | 0 |
 | 4+ | 1 | 13 | 4 | 47 | 23 | 2 |
 
-Generic domain: 121/244 (50%); specific: 109/300 (36%).
+Generic domain: 121/244 (50%); specific: 114/300 (38%).
 
-Per original description (95): every paraphrase correct 15, none 35, some 45.
+Per original description (95): every paraphrase correct 15, none 34, some 46.
 
 ## The answers (test)
 

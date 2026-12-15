@@ -9,12 +9,12 @@ Generation: backend transformers, dtype bfloat16, decoding greedy, max_new_token
 | Complexity | Correct | Answer in strict format | No formula found | Formula stlgen can't read |
 |---|---|---|---|---|
 | 1 | 21/30 (70%) | 30/30 (100%) | 0 | 2 |
-| 2 | 15/25 (60%) | 25/25 (100%) | 0 | 3 |
-| 3 | 14/25 (56%) | 25/25 (100%) | 0 | 1 |
+| 2 | 16/25 (64%) | 25/25 (100%) | 0 | 3 |
+| 3 | 15/25 (60%) | 25/25 (100%) | 0 | 1 |
 | 4+ | 7/15 (47%) | 15/15 (100%) | 0 | 1 |
-| all | 57/95 (60%) | 95/95 (100%) | 0 | 7 |
+| all | 59/95 (62%) | 95/95 (100%) | 0 | 7 |
 
-Mean over complexities: **58.2%**.
+Mean over complexities: **60.2%**.
 
 | Complexity | equivalent | renamed | near | different | unparseable | of the different, same meaning for stlsat |
 |---|---|---|---|---|---|---|
@@ -23,19 +23,19 @@ Mean over complexities: **58.2%**.
 | 3 | 7 | 1 | 6 | 10 | 1 | 0 |
 | 4+ | 1 | 3 | 2 | 8 | 1 | 1 |
 
-Generic domain: 26/43 (60%); specific: 31/52 (60%).
+Generic domain: 26/43 (60%); specific: 33/52 (63%).
 
 ## Paraphrases
 
 | Complexity | Correct | Answer in strict format | No formula found | Formula stlgen can't read |
 |---|---|---|---|---|
 | 1 | 140/176 (80%) | 176/176 (100%) | 0 | 6 |
-| 2 | 85/139 (61%) | 139/139 (100%) | 0 | 16 |
+| 2 | 91/139 (65%) | 139/139 (100%) | 0 | 16 |
 | 3 | 100/141 (71%) | 141/141 (100%) | 0 | 3 |
 | 4+ | 46/88 (52%) | 87/88 (99%) | 1 | 4 |
-| all | 371/544 (68%) | 543/544 (100%) | 1 | 29 |
+| all | 377/544 (69%) | 543/544 (100%) | 1 | 29 |
 
-Mean over complexities: **66.0%**.
+Mean over complexities: **67.1%**.
 
 | Complexity | equivalent | renamed | near | different | unparseable | of the different, same meaning for stlsat |
 |---|---|---|---|---|---|---|
@@ -44,9 +44,9 @@ Mean over complexities: **66.0%**.
 | 3 | 48 | 18 | 33 | 39 | 3 | 1 |
 | 4+ | 6 | 24 | 14 | 39 | 5 | 2 |
 
-Generic domain: 168/244 (69%); specific: 203/300 (68%).
+Generic domain: 168/244 (69%); specific: 209/300 (70%).
 
-Per original description (95): every paraphrase correct 40, none 14, some 41.
+Per original description (95): every paraphrase correct 41, none 13, some 41.
 
 ## The answers (test)
 
@@ -82,7 +82,7 @@ Per original description (95): every paraphrase correct 40, none 14, some 41.
 | 1 | arxiv_2512.06973:F10:D1 | `F[2,5] Reg_2` | `G[2,5] Reg_2` | different | stronger | no | {"formula": "G[2,5] Reg_2"} |
 | 1 | arxiv_2609.34270:F1:D1 | `F[0,30] p_goal` | `F[0,30] goal_reached` | renamed | equivalent | yes | {"formula": "F[0,30] goal_reached"} |
 | 1 | arxiv_cs_0702120:F1:D1 | `F[3,4] varphi` | `F[3,4] varphi` | equivalent | equivalent | yes | {"formula": "F[3,4] varphi"} |
-| 2 | W1511164163:F5:D1 | `G[90,200] ((82 < V_R) && (V_R < 88))` | `G[90,200] ((repressor_fraction >= 0.82) && (repressor_fraction <= 0.88))` | different | incomparable | no | {"formula": "G[90,200] ((repressor_fraction >= 0.82) && (repressor_fraction <= 0.88))"} |
+| 2 | W1511164163:F5:D1 | `G[90,200] ((82 < V_R) && (V_R < 88))` | `G[90,200] ((repressor_fraction >= 0.82) && (repressor_fraction <= 0.88))` | different | incomparable | yes, as the alternative `G[90,200] ((0.82 < V_R) && (V_R < 0.88))` | {"formula": "G[90,200] ((repressor_fraction >= 0.82) && (repressor_fraction <= 0.88))"} |
 | 2 | W2221585980:F13:D1 | `F[0,30] G[0,10] (speed > 100)` | `F[0,30] (speed > 100) && G[0,10] (speed > 100)` | different | stronger | no | {"formula": "F[0,30] (speed > 100) && G[0,10] (speed > 100)"} |
 | 2 | W2233433391:F2:D1 | `G[0,inf] F[0,10] green` | `G[0,inf] (F[0,10] in_green)` | renamed | equivalent | yes | {"formula": "G[0,inf] (F[0,10] in_green)"} |
 | 2 | W2470448410:F6:D1 | `G[0,inf] (phi -> psi)` | `G[0,inf] ((battery_state_low) -> (altitude < threshold_low))` | different | sat_skipped | no | {"formula": "G[0,inf] ((battery_state_low) -> (altitude < threshold_low))"} |
@@ -122,7 +122,7 @@ Per original description (95): every paraphrase correct 40, none 14, some 41.
 | 3 | W3046650501:F12:D1 | `F[0,inf] G[0,1] ((s > 0.4) && (s < 0.6))` | `G[0,inf] (phi)` | different | sat_skipped | no | {"formula": "G[0,inf] (phi)"} |
 | 3 | W3166517978:F1:D1 | `G[0,inf] (p -> (true U[0,5] q))` | `G[0,inf] (p -> F[0,5] q)` | equivalent | equivalent | yes | {"formula": "G[0,inf] (p -> F[0,5] q)"} |
 | 3 | W3206558114:F2:D1 | `G[0,inf] !((d_h < 500) && (d_v < 100))` | `G[0,inf] !((d_h < 500) && (d_v < 100))` | equivalent | equivalent | yes | {"formula": "G[0,inf] !((d_h < 500) && (d_v < 100))"} |
-| 3 | W4290087497:F2:D1 | `G[2,4] ((x_0 - x_1 >= 4) -> (F[3,10] (x_0 - x_1 <= -3)))` | `G[2,4] ((x0 - x1 >= 4) -> (F[3,13] (x0 - x1 <= -3)))` | different | weaker | no | {"formula": "G[2,4] ((x0 - x1 >= 4) -> (F[3,13] (x0 - x1 <= -3)))"} |
+| 3 | W4290087497:F2:D1 | `G[2,4] ((x_0 - x_1 >= 4) -> (F[3,10] (x_0 - x_1 <= -3)))` | `G[2,4] ((x0 - x1 >= 4) -> (F[3,13] (x0 - x1 <= -3)))` | different | weaker | yes, as the alternative `G[2,4] ((x_0 - x_1 >= 4) -> (F[3,13] (x_0 - x_1 <= -3)))` | {"formula": "G[2,4] ((x0 - x1 >= 4) -> (F[3,13] (x0 - x1 <= -3)))"} |
 | 3 | W4293399542:F16:D1 | `F[0,inf] G[0,inf] !b` | `G[0,inf] (!b)` | different | stronger | no | {"formula": "G[0,inf] (!b)"} |
 | 3 | W4311273059:F1:D1 | `(G[0,10] (PACE_COUNT <= 15)) && (F[0,10] (PACE_COUNT >= 8))` | `G[0,10] (pace_count < 15) && F[0,10] (pace_count > 8)` | near | - | yes | {"formula": "G[0,10] (pace_count < 15) && F[0,10] (pace_count > 8)"} |
 | 3 | W4312828861:F1:D1 | `F[10,20] ((G[0,5] (x >= 0)) U[0,inf] (y <= 0))` | `G[10,20] (F[0,5] (x > 0) && (x > 0) U[0,5] (y < 0))` | different | stronger | no | {"formula": "G[10,20] (F[0,5] (x > 0) && (x > 0) U[0,5] (y < 0))"} |

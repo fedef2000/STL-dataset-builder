@@ -1,0 +1,8 @@
+{"id": "W1511164163:F5:D1", "alternatives": ["G[90,200] ((0.82 < V_R) && (V_R < 0.88))"], "note": "82% to 88% can be written as a fraction (0.82, 0.88)", "stl_before": "G[90,200] ((82 < V_R) && (V_R < 88))"}
+{"id": "W1511164163:F5:D1:A1", "alternatives": ["G[90,200] ((0.82 < V_R) && (V_R < 0.88))"], "note": "82% to 88% can be written as a fraction (0.82, 0.88)", "stl_before": "G[90,200] ((82 < V_R) && (V_R < 88))"}
+{"id": "W1511164163:F5:D1:A2", "alternatives": ["G[90,200] ((0.82 < V_R) && (V_R < 0.88))"], "note": "82% to 88% can be written as a fraction (0.82, 0.88)", "stl_before": "G[90,200] ((82 < V_R) && (V_R < 88))"}
+{"id": "W1511164163:F5:D1:A3", "alternatives": ["G[90,200] ((0.82 < V_R) && (V_R < 0.88))"], "note": "82% to 88% can be written as a fraction (0.82, 0.88)", "stl_before": "G[90,200] ((82 < V_R) && (V_R < 88))"}
+{"id": "W1511164163:F5:D1:A4", "alternatives": ["G[90,200] ((0.82 < V_R) && (V_R < 0.88))"], "note": "82% to 88% can be written as a fraction (0.82, 0.88)", "stl_before": "G[90,200] ((82 < V_R) && (V_R < 88))"}
+{"id": "W1511164163:F5:D1:A5", "alternatives": ["G[90,200] ((0.82 < V_R) && (V_R < 0.88))"], "note": "82% to 88% can be written as a fraction (0.82, 0.88)", "stl_before": "G[90,200] ((82 < V_R) && (V_R < 88))"}
+{"id": "W1511164163:F5:D1:A6", "alternatives": ["G[90,200] ((0.82 < V_R) && (V_R < 0.88))"], "note": "82% to 88% can be written as a fraction (0.82, 0.88)", "stl_before": "G[90,200] ((82 < V_R) && (V_R < 88))"}
+{"id": "W4290087497:F2:D1", "alternatives": ["G[2,4] ((x_0 - x_1 >= 4) -> (F[3,13] (x_0 - x_1 <= -3)))"], "note": "'within 10 s after 3 s' can mean [3,10] or [3,3+10]; the paraphrases say 3 to 10 s, so they have none", "stl_before": "G[2,4] ((x_0 - x_1 >= 4) -> (F[3,10] (x_0 - x_1 <= -3)))"}

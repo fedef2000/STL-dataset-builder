@@ -12,7 +12,7 @@ Descriptions of set 1 kept out of training (step 10, `src/dataset/testset.py`): 
 | 4+ | 52 | 48 | 15 | 15 | 15 | 88 | 29% |
 | all | 570 | 312 | 95 | 85 | 93 | 544 | 17% |
 
-Never drawn (10 classes with more than 5 descriptions, 200 descriptions): `G[t_1,t_2] varphi` (49); `F[t_1,t_2] varphi` (49); `p U[a,b] q` (43); `G[0,t] phi_1` (12); `F[0,t] phi_1` (11); `G[0,inf] varphi` (9); `G[0,inf] (detect -> (F[0,x] g_1))` (9); `G[t_1,t_2] F[t_3,t_4] mu_y` (6); `G[0,T] !p` (6); `G[0,inf] (heavyBraking -> (F[0,10] airbag))` (6)
+Never drawn (10 classes with more than 5 descriptions, 200 descriptions): `G[t_1,t_2] varphi` (49); `F[t_1,t_2] varphi` (49); `p U[a,b] q` (43); `G[0,t] phi_1` (12); `F[0,t] phi_1` (11); `G[0,inf] (detect -> (F[0,x] g_1))` (9); `G[0,inf] varphi` (9); `G[0,inf] (heavyBraking -> (F[0,10] airbag))` (6); `G[0,T] !p` (6); `G[t_1,t_2] F[t_3,t_4] mu_y` (6)
 
 ## Domain
 
@@ -24,6 +24,21 @@ Never drawn (10 classes with more than 5 descriptions, 200 descriptions): `G[t_1
 | 4+ | 4 | 11 |
 
 Set 1 as a whole: 356 generic, 214 specific.
+
+## Alternatives
+
+Descriptions with other accepted formulas (`alternatives.jsonl`, written by hand): 2 of the test, 6 paraphrases.
+
+| id | formula | alternatives |
+|---|---|---|
+| W1511164163:F5:D1 | `G[90,200] ((82 < V_R) && (V_R < 88))` | `G[90,200] ((0.82 < V_R) && (V_R < 0.88))` |
+| W4290087497:F2:D1 | `G[2,4] ((x_0 - x_1 >= 4) -> (F[3,10] (x_0 - x_1 <= -3)))` | `G[2,4] ((x_0 - x_1 >= 4) -> (F[3,13] (x_0 - x_1 <= -3)))` |
+| W1511164163:F5:D1:A1 | `G[90,200] ((82 < V_R) && (V_R < 88))` | `G[90,200] ((0.82 < V_R) && (V_R < 0.88))` |
+| W1511164163:F5:D1:A2 | `G[90,200] ((82 < V_R) && (V_R < 88))` | `G[90,200] ((0.82 < V_R) && (V_R < 0.88))` |
+| W1511164163:F5:D1:A3 | `G[90,200] ((82 < V_R) && (V_R < 88))` | `G[90,200] ((0.82 < V_R) && (V_R < 0.88))` |
+| W1511164163:F5:D1:A4 | `G[90,200] ((82 < V_R) && (V_R < 88))` | `G[90,200] ((0.82 < V_R) && (V_R < 0.88))` |
+| W1511164163:F5:D1:A5 | `G[90,200] ((82 < V_R) && (V_R < 88))` | `G[90,200] ((0.82 < V_R) && (V_R < 0.88))` |
+| W1511164163:F5:D1:A6 | `G[90,200] ((82 < V_R) && (V_R < 88))` | `G[90,200] ((0.82 < V_R) && (V_R < 0.88))` |
 
 ## The descriptions
 

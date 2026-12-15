@@ -119,3 +119,23 @@ def test_selection_and_rows(tmp_path):
     assert {r["id"] for r in test} == {"P0:F1:D1", "P4:F1:D1"}
     assert [r["id"] for r in para] == ["P0:F1:D1:A1"]
     assert all(r["complexity"] == 1 for r in test + para)
+
+
+def test_apply_alternatives():
+    test = [{"id": "P0:F1:D1", "stl": "f0"}, {"id": "P1:F1:D1", "stl": "f1"}]
+    para = [{"id": "P0:F1:D1:A1", "stl": "f0"}]
+    alternatives = {
+        "P0:F1:D1": {"id": "P0:F1:D1", "alternatives": ["g0", "bad", "f0", "g0"], "stl_before": "f0"},
+        "P1:F1:D1": {"id": "P1:F1:D1", "alternatives": ["g1"], "stl_before": "old"},
+        "P9:F1:D1": {"id": "P9:F1:D1", "alternatives": ["g9"]},
+    }
+    parsed = {"g0": {"ok": True}, "g1": {"ok": True}, "g9": {"ok": True}, "f0": {"ok": True},
+              "bad": {"ok": False, "error": "STL parse error"}}
+    warnings = testset.apply_alternatives(test, para, alternatives, parsed)
+    assert test[0]["alternatives"] == ["g0"] and test[1]["alternatives"] == ["g1"]
+    # a paraphrase doesn't take its original's alternatives
+    assert para[0]["alternatives"] == []
+    assert len(warnings) == 4
+    assert any("P9:F1:D1: not in the test" in w for w in warnings)
+    assert any("P1:F1:D1: the formula is now" in w for w in warnings)
+    assert any("doesn't parse" in w for w in warnings) and any("the formula itself" in w for w in warnings)

@@ -9,12 +9,12 @@ Generation: backend openrouter, model anthropic/claude-sonnet-5.5, reasoning min
 | Complexity | Correct | Answer in strict format | No formula found | Formula stlgen can't read |
 |---|---|---|---|---|
 | 1 | 28/30 (93%) | 30/30 (100%) | 0 | 1 |
-| 2 | 21/25 (84%) | 25/25 (100%) | 0 | 1 |
-| 3 | 23/25 (92%) | 25/25 (100%) | 0 | 0 |
+| 2 | 22/25 (88%) | 25/25 (100%) | 0 | 1 |
+| 3 | 24/25 (96%) | 25/25 (100%) | 0 | 0 |
 | 4+ | 12/15 (80%) | 15/15 (100%) | 0 | 0 |
-| all | 84/95 (88%) | 95/95 (100%) | 0 | 2 |
+| all | 86/95 (91%) | 95/95 (100%) | 0 | 2 |
 
-Mean over complexities: **87.3%**.
+Mean over complexities: **89.3%**.
 
 | Complexity | equivalent | renamed | near | different | unparseable | of the different, same meaning for stlsat |
 |---|---|---|---|---|---|---|
@@ -23,7 +23,7 @@ Mean over complexities: **87.3%**.
 | 3 | 12 | 5 | 6 | 2 | 0 | 0 |
 | 4+ | 3 | 4 | 4 | 4 | 0 | 1 |
 
-Generic domain: 39/43 (91%); specific: 45/52 (87%).
+Generic domain: 39/43 (91%); specific: 47/52 (90%).
 
 ## The answers (test)
 
@@ -59,7 +59,7 @@ Generic domain: 39/43 (91%); specific: 45/52 (87%).
 | 1 | arxiv_2512.06973:F10:D1 | `F[2,5] Reg_2` | `F[2,5] Reg_2` | equivalent | equivalent | yes | {"formula": "F[2,5] Reg_2"} |
 | 1 | arxiv_2609.34270:F1:D1 | `F[0,30] p_goal` | `F[0,30] at_goal` | renamed | equivalent | yes | {"formula": "F[0,30] at_goal"} |
 | 1 | arxiv_cs_0702120:F1:D1 | `F[3,4] varphi` | `F[3,4] varphi` | equivalent | equivalent | yes | {"formula": "F[3,4] varphi"} |
-| 2 | W1511164163:F5:D1 | `G[90,200] ((82 < V_R) && (V_R < 88))` | `G[90,200] ((repressors >= 0.82) && (repressors <= 0.88))` | different | incomparable | no | {"formula": "G[90,200] ((repressors >= 0.82) && (repressors <= 0.88))"} |
+| 2 | W1511164163:F5:D1 | `G[90,200] ((82 < V_R) && (V_R < 88))` | `G[90,200] ((repressors >= 0.82) && (repressors <= 0.88))` | different | incomparable | yes, as the alternative `G[90,200] ((0.82 < V_R) && (V_R < 0.88))` | {"formula": "G[90,200] ((repressors >= 0.82) && (repressors <= 0.88))"} |
 | 2 | W2221585980:F13:D1 | `F[0,30] G[0,10] (speed > 100)` | `F[0,30] (G[0,10] (speed > 100))` | equivalent | equivalent | yes | {"formula": "F[0,30] (G[0,10] (speed > 100))"} |
 | 2 | W2233433391:F2:D1 | `G[0,inf] F[0,10] green` | `G[0,inf] (F[0,10] in_green)` | renamed | equivalent | yes | {"formula": "G[0,inf] (F[0,10] in_green)"} |
 | 2 | W2470448410:F6:D1 | `G[0,inf] (phi -> psi)` | `G[0,inf] (battery_low -> fly_low)` | renamed | equivalent | yes | {"formula": "G[0,inf] (battery_low -> fly_low)"} |
@@ -99,7 +99,7 @@ Generic domain: 39/43 (91%); specific: 45/52 (87%).
 | 3 | W3046650501:F12:D1 | `F[0,inf] G[0,1] ((s > 0.4) && (s < 0.6))` | `F[0,inf] (G[0,1] ((s > 0.4) && (s < 0.6)))` | equivalent | equivalent | yes | {"formula": "F[0,inf] (G[0,1] ((s > 0.4) && (s < 0.6)))"} |
 | 3 | W3166517978:F1:D1 | `G[0,inf] (p -> (true U[0,5] q))` | `G[0,inf] (p -> (F[0,5] q))` | equivalent | equivalent | yes | {"formula": "G[0,inf] (p -> (F[0,5] q))"} |
 | 3 | W3206558114:F2:D1 | `G[0,inf] !((d_h < 500) && (d_v < 100))` | `G[0,inf] !((d_h < 500) && (d_v < 100))` | equivalent | equivalent | yes | {"formula": "G[0,inf] !((d_h < 500) && (d_v < 100))"} |
-| 3 | W4290087497:F2:D1 | `G[2,4] ((x_0 - x_1 >= 4) -> (F[3,10] (x_0 - x_1 <= -3)))` | `G[2,4] ((x0 - x1 >= 4) -> (F[3,13] (x0 - x1 <= -3)))` | different | weaker | no | {"formula": "G[2,4] ((x0 - x1 >= 4) -> (F[3,13] (x0 - x1 <= -3)))"} |
+| 3 | W4290087497:F2:D1 | `G[2,4] ((x_0 - x_1 >= 4) -> (F[3,10] (x_0 - x_1 <= -3)))` | `G[2,4] ((x0 - x1 >= 4) -> (F[3,13] (x0 - x1 <= -3)))` | different | weaker | yes, as the alternative `G[2,4] ((x_0 - x_1 >= 4) -> (F[3,13] (x_0 - x_1 <= -3)))` | {"formula": "G[2,4] ((x0 - x1 >= 4) -> (F[3,13] (x0 - x1 <= -3)))"} |
 | 3 | W4293399542:F16:D1 | `F[0,inf] G[0,inf] !b` | `F[0,inf] (G[0,inf] !b)` | equivalent | equivalent | yes | {"formula": "F[0,inf] (G[0,inf] !b)"} |
 | 3 | W4311273059:F1:D1 | `(G[0,10] (PACE_COUNT <= 15)) && (F[0,10] (PACE_COUNT >= 8))` | `(G[0,10] (PACE_COUNT < 15)) && (F[0,10] (PACE_COUNT > 8))` | near | - | yes | {"formula": "(G[0,10] (PACE_COUNT < 15)) && (F[0,10] (PACE_COUNT > 8))"} |
 | 3 | W4312828861:F1:D1 | `F[10,20] ((G[0,5] (x >= 0)) U[0,inf] (y <= 0))` | `F[10,20] ((G[0,5] (x > 0)) && (F[5,5] (y < 0)))` | different | incomparable | no | {"formula": "F[10,20] ((G[0,5] (x > 0)) && (F[5,5] (y < 0)))"} |

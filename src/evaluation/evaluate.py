@@ -20,7 +20,9 @@ what a model would write after it (small models add notes) is never generated: s
 before the JSON, or no JSON at all.
 
 Correct: as a match of the round trip (roundtrip.matched): level equivalent, renamed or near, or the same meaning for
-stlsat. The report reads the test per complexity (step 10) and as the plain mean of the four (each counts the same);
+stlsat, with the dataset's formula or with one of its alternatives (step 10, alternatives.jsonl: the other formulas
+accepted for an ambiguous description). level, sat and the rest are those of the dataset's formula; `alternative` is
+the alternative the answer matched, when only an alternative made it correct. The report reads the test per complexity (step 10) and as the plain mean of the four (each counts the same);
 the paraphrases (a separate part of the test) apart.
 """
 import copy
@@ -54,7 +56,8 @@ def items(part: str) -> list[dict]:
         messages = roundtrip.build_messages(r["nl"])
         out.append({"part": part, "id": r["id"], "nl": r["nl"], "stl": r["stl"], "formula_id": r["formula_id"],
                     "augmented_from": r.get("augmented_from"), "complexity": r["complexity"],
-                    "domain": r.get("domain"), "messages": messages, "key": item_key(messages)})
+                    "domain": r.get("domain"), "alternatives": r.get("alternatives", []), "messages": messages,
+                    "key": item_key(messages)})
     return out
 
 
@@ -331,33 +334,41 @@ def score(model: str, use_sat: bool = True, workers: int = 8) -> list[dict]:
     stored = read_answers(model)
     all_items = [i for part in PARTS if PARTS[part].exists() for i in items(part)]
     answered = [i for i in all_items if i["id"] in stored and stored[i["id"]]["key"] == i["key"]]
-    references = roundtrip.reference_trees(answered)
+    # one comparison per formula accepted: the dataset's, then each alternative
+    checks = [(item, stl) for item in answered for stl in [item["stl"], *item["alternatives"]]]
+    references = roundtrip.reference_trees([{"stl": stl} for _, stl in checks])
     parsed = parse_many({i["id"]: stored[i["id"]]["formula"] for i in answered if stored[i["id"]]["formula"]})
     rows = []
-    for item in answered:
+    for item, stl in checks:
         answer = stored[item["id"]]
         formula = answer["formula"]
         p = parsed.get(item["id"])
         tree = p["ast"] if p and p["ok"] else None
-        verdict = compare(references[item["stl"]], tree)
+        verdict = compare(references[stl], tree)
         v = {"formula": formula, **verdict, "tree": tree,
              "error": None if formula is None else (None if p["ok"] else p["error"])}
         rows.append({"id": item["id"], "part": item["part"], "formula_id": item["formula_id"],
                      "augmented_from": item["augmented_from"], "complexity": item["complexity"],
-                     "domain": item["domain"], "nl": item["nl"], "stl": item["stl"], "stl_flag": None,
+                     "domain": item["domain"], "nl": item["nl"], "stl": stl, "stl_flag": None,
                      "raw_answer": answer["raw_answer"], "strict_format": answer["strict_format"],
                      "seconds": answer.get("seconds"), "output_tokens": answer.get("output_tokens"),
                      "cut": cut(answer), "models": {model: v}})
     if use_sat:
         roundtrip.add_sat(rows, references, workers)
-    out = []
+    by_id = {}
     for row in rows:
         v = row.pop("models")[model]
         v.pop("tree", None)
         v.setdefault("sat", None)
+        by_id.setdefault(row["id"], []).append((row, v))
+    out = []
+    for item in answered:
+        (row, v), *others = by_id[item["id"]]
+        alternative = None if roundtrip.matched(v) else next(
+            (r["stl"] for r, w in others if roundtrip.matched(w)), None)
         out.append(row | {k: v.get(k) for k in ("formula", "level", "mapping", "near", "swapped", "error", "sat",
                                                 "sat_mapping", "sat_reason")}
-                   | {"correct": roundtrip.matched(v)})
+                   | {"correct": roundtrip.matched(v) or alternative is not None, "alternative": alternative})
     return out
 
 
@@ -442,9 +453,15 @@ def report(model: str, rows: list[dict]) -> str:
         for r in sorted(test, key=lambda r: (r["complexity"], r["id"])):
             lines.append(f"| {_complexity_label(r['complexity'])} | {r['id']} | `{_cell(r['stl'])}` | "
                          f"{'`' + _cell(r['formula']) + '`' if r['formula'] else '-'} | {r['level']} | "
-                         f"{_cell(r['sat']) or '-'} | {'yes' if r['correct'] else 'no'} | "
+                         f"{_cell(r['sat']) or '-'} | {_correct_cell(r)} | "
                          f"{_cell(r['raw_answer'][:300])} |")
     return "\n".join(lines) + "\n"
+
+
+def _correct_cell(row: dict) -> str:
+    if not row["correct"]:
+        return "no"
+    return f"yes, as the alternative `{_cell(row['alternative'])}`" if row.get("alternative") else "yes"
 
 
 def summary(models: dict[str, list[dict]]) -> str:
@@ -543,17 +560,19 @@ def export_sheets(models: dict[str, list[dict]]) -> dict[str, tuple[list[tuple[s
         for r in order:
             every.append([model, r["part"], r["id"], r["complexity"], r["nl"], r["stl"], answer_text(r), outcome(r)])
             if r["correct"] and r["part"] == "test":
-                correct.append([model, r["id"], r["complexity"], r["nl"], r["stl"], r["formula"]])
+                correct.append([model, r["id"], r["complexity"], r["nl"], r["stl"], r["formula"],
+                                r.get("alternative") or ""])
             if r["correct"] and r["part"] == "paraphrases":
                 o = test.get(r["augmented_from"])
                 correct_o = "not answered" if o is None else ("yes" if o["correct"] else "no")
                 paraphrases.append([model, r["id"], r["complexity"], r["nl"], r["stl"], r["formula"],
-                                    o["nl"] if o else "", answer_text(o) if o else "", correct_o])
+                                    r.get("alternative") or "", o["nl"] if o else "", answer_text(o) if o else "",
+                                    correct_o])
     base = [("model", 24), ("id", 26), ("complexity", 11), ("description", 60), ("dataset's formula", 40)]
     return {
-        "correct answers": (base + [("model's formula", 40)], correct),
+        "correct answers": (base + [("model's formula", 40), ("alternative matched", 40)], correct),
         "correct paraphrases": (base[:3] + [("paraphrase", 60), ("dataset's formula", 40), ("model's formula", 40),
-                                            ("original description", 60), ("model's answer to the original", 40),
+                                            ("alternative matched", 40), ("original description", 60), ("model's answer to the original", 40),
                                             ("original correct", 12)], paraphrases),
         "all answers": (base[:1] + [("part", 12)] + base[1:] + [("model's answer", 60), ("outcome", 18)], every),
     }

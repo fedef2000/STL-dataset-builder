@@ -62,9 +62,9 @@ def test_export_sheets():
     sheets = evaluate.export_sheets({"m": rows})
     (_, correct), (_, paraphrases), (columns, every) = (sheets[s] for s in
                                                         ("correct answers", "correct paraphrases", "all answers"))
-    assert correct == [["m", "o", 1, "orig", "p", "F p"]]
+    assert correct == [["m", "o", 1, "orig", "p", "F p", ""]]
     # the correct paraphrase next to its original and the model's answer to it
-    assert paraphrases == [["m", "o:A1", 1, "para", "p", "F[0,1] p", "orig", "F p", "yes"]]
+    assert paraphrases == [["m", "o:A1", 1, "para", "p", "F[0,1] p", "", "orig", "F p", "yes"]]
     assert len(every) == 4 and [r[-1] for r in every] == ["correct", "no formula", "correct", "wrong formula"]
     # no formula: the whole answer
     assert every[1][6] == "I think it is eventually p" and len(columns) == len(every[0])
@@ -116,3 +116,34 @@ def test_cut_last_line_is_left_out(tmp_path):
     path.write_text('{"id": "a", "raw\n' + json.dumps({"id": "b"}) + "\n", encoding="utf-8")
     with pytest.raises(json.JSONDecodeError):
         evaluate._answer_lines(path)
+
+
+def test_score_accepts_an_alternative(monkeypatch):
+    """Correct when the answer matches the dataset's formula or one of its alternatives; level stays that of the
+    dataset's formula, `alternative` names the one matched only when the formula itself didn't match."""
+    import pytest
+    from src.evaluation.stlgen import StlgenError, parse_many
+    try:
+        parse_many({"x": "p"})
+    except StlgenError:
+        pytest.skip("stlgen of stl-nl with the parse command not built")
+    base = {"part": "test", "formula_id": "f", "augmented_from": None, "complexity": 1, "domain": "generic",
+            "nl": "d", "stl": "F[3,10] (x <= 3)", "alternatives": ["F[3,13] (x <= 3)"], "key": "k"}
+    items = [base | {"id": "a"}, base | {"id": "b"}, base | {"id": "c"}, base | {"id": "d", "alternatives": []}]
+    answers = {"a": "F[3,10] (x <= 3)", "b": "F[3,13] (y <= 3)", "c": "F[0,13] (x <= 3)", "d": "F[3,13] (x <= 3)"}
+    monkeypatch.setattr(evaluate, "items", lambda part: items)
+    monkeypatch.setattr(evaluate, "read_answers", lambda model: {
+        i: {"key": "k", "formula": f, "raw_answer": f, "strict_format": True} for i, f in answers.items()})
+
+    class Exists:
+        def exists(self):
+            return True
+    monkeypatch.setattr(evaluate, "PARTS", {"test": Exists()})
+    rows = {r["id"]: r for r in evaluate.score("m", use_sat=False)}
+    assert rows["a"]["correct"] and rows["a"]["alternative"] is None and rows["a"]["level"] == "equivalent"
+    # renamed to the alternative: correct, the level is still that of the dataset's formula
+    assert rows["b"]["correct"] and rows["b"]["alternative"] == "F[3,13] (x <= 3)"
+    assert rows["b"]["level"] == "different" and rows["b"]["stl"] == "F[3,10] (x <= 3)"
+    assert not rows["c"]["correct"] and rows["c"]["alternative"] is None
+    # without alternatives the same answer is wrong
+    assert not rows["d"]["correct"]
